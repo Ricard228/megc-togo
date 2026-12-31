@@ -1,0 +1,1864 @@
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 09:33:40 Page 1
+MEGC didactique du Togo : de la matrice de comptabilite sociale aux simulations
+C o m p i l a t i o n
+
+
+   2   
+      PROGRAMME DU DIDACTICIEL "Construire un modele d equilibre general calculable (MEGC)
+      a partir d une matrice de comptabilite sociale (MCS)".
+       
+      C est le modele MEGC-PROMAT de l article, reduit a l essentiel pour apprendre :
+      memes comptes, memes equations, memes elasticites de reference, mais sans les
+      boucles de sensibilite ni les tirages aleatoires.
+       
+      Les dix etapes du programme suivent les chapitres du didacticiel
+         1. Les comptes de la MCS                  6. Les variables et les equations
+         2. Lire la MCS et verifier son equilibre  7. Le bouclage (ce qui est fixe)
+         3. Standardiser : valeurs de reference    8. Les simulations
+         4. Les elasticites (hors MCS)             9. Les controles
+         5. Le calibrage                          10. De l avantage annuel au TRE
+       
+      Unites : milliards de FCFA de 2022 (MCS, modele) ; millions de FCFA (etape 10).
+      Fichiers lus : mcs_togo.inc (la MCS), chocs_promat.inc (chocs et couts du programme).
+  21   
+  23  option limRow = 0, limCol = 0, solPrint = off, decimals = 4, cns = conopt4, solveLink = 5;
+  24   
+  25  * ============================================================================
+  26  * ETAPE 1. LES COMPTES DE LA MCS
+  27  * ============================================================================
+  28  Sets
+  29     ac    'les 35 comptes de la MCS'
+  30           / aVIV, aRIZP, aRIZI, aMARP, aMARI, aREN, aELV, aIAA, aIND, aSER, aADM
+  31             VIV, RIZ, LEG, REN, ELV, IAA, IND, SER, ADM
+  32             LNQ, LQ, CAP, TER, TSP
+  33             RUP, RUN, URP, URN
+  34             GOV, TD, TX, TM, SI, ROW /
+  35     j(ac) 'branches (activites)'
+  36           / aVIV  'cultures vivrieres pluviales'
+  37             aRIZP 'riz pluvial et de bas-fond traditionnel'
+  38             aRIZI 'riz de bas-fond amenage et irrigue'
+  39             aMARP 'maraichage traditionnel'
+  40             aMARI 'maraichage irrigue de contre-saison'
+  41             aREN  'cultures de rente'
+  42             aELV  'elevage, peche et foret'
+  43             aIAA  'industries agroalimentaires'
+  44             aIND  'autres industries, mines, energie, construction'
+  45             aSER  'services marchands'
+  46             aADM  'services non marchands' /
+  47     i(ac) 'produits'
+  48           / VIV 'produits vivriers', RIZ 'riz', LEG 'legumes', REN 'produits de rente'
+  49             ELV 'produits animaux, peche, bois', IAA 'produits agroalimentaires'
+  50             IND 'autres produits industriels', SER 'services marchands', ADM 'services non marchands' /
+  51     f(ac) 'facteurs de production'
+  52           / LNQ 'travail non qualifie', LQ 'travail qualifie', CAP 'capital'
+  53             TER 'terre pluviale', TSP 'terre specifique (bas-fonds, terres amenagees)' /
+  54     h(ac) 'menages'
+  55           / RUP 'ruraux pauvres', RUN 'ruraux non pauvres', URP 'urbains pauvres', URN 'urbains non pauvres' /
+  56     mji(j,i) 'quel produit fabrique chaque branche'
+  57           / aVIV.VIV, (aRIZP,aRIZI).RIZ, (aMARP,aMARI).LEG, aREN.REN, aELV.ELV,
+  58             aIAA.IAA, aIND.IND, aSER.SER, aADM.ADM /
+  59     agr(j)  'branches agricoles' / aVIV, aRIZP, aRIZI, aMARP, aMARI, aREN, aELV /
+  60     fmob(f) 'facteurs mobiles entre branches (fixe a l etape 7)'
+  61     fspe(f) 'facteurs specifiques a leur branche'
+  62     iim(i)  'produits importes'
+  63     iex(i)  'produits exportes' ;
+  64  Alias (ac,acp), (i,ip), (j,jp), (f,fp), (h,hp);
+  65   
+  66  * ============================================================================
+  67  * ETAPE 2. LIRE LA MCS ET VERIFIER SON EQUILIBRE
+  68  * Convention : SAM(ligne, colonne). La ligne RECOIT, la colonne PAIE.
+  69  * ============================================================================
+  70  Parameter SAM(ac,acp) 'matrice de comptabilite sociale du Togo, 2022 (milliards de FCFA)' /
+INCLUDE    D:\GAMS\Projets\MEGC_didacticiel\mcs_togo.inc
+  72  aVIV.VIV 780.0000000000
+  73  aRIZP.RIZ 27.1369380000
+  74  aRIZI.RIZ 2.8429760000
+  75  aMARP.LEG 33.8709214289
+  76  aMARI.LEG 1.5450280000
+  77  aREN.REN 190.0000000000
+  78  aELV.ELV 477.9878973465
+  79  aIAA.IAA 955.7142857143
+  80  aIND.IND 2025.6700000000
+  81  aSER.SER 3159.2322580645
+  82  aADM.ADM 932.0833333333
+  83  VIV.aVIV 46.8000000000
+  84  VIV.aELV 35.8490923010
+  85  VIV.aIAA 136.6671428571
+  86  VIV.aSER 24.0101651613
+  87  VIV.RUP 161.2252321590
+  88  VIV.RUN 219.5789420795
+  89  VIV.URP 25.6945257722
+  90  VIV.URN 148.4748064195
+  91  VIV.ROW 6.1000000000
+  92  RIZ.aRIZP 1.2953850000
+  93  RIZ.aRIZI 0.0933142400
+  94  RIZ.aIAA 6.2121428571
+  95  RIZ.aSER 14.4060990968
+  96  RIZ.RUP 9.8004287068
+  97  RIZ.RUN 15.9260977885
+  98  RIZ.URP 3.2946285980
+  99  RIZ.URN 18.6148177128
+ 100  LEG.aMARP 0.4064510571
+ 101  LEG.aMARI 0.0247662400
+ 102  LEG.aIAA 3.1060714286
+ 103  LEG.aSER 3.6015247742
+ 104  LEG.RUP 7.1254044404
+ 105  LEG.RUN 10.7519971599
+ 106  LEG.URP 1.8630582805
+ 107  LEG.URN 12.3035531269
+ 108  LEG.ROW 1.2000000000
+ 109  REN.aREN 4.2560000000
+ 110  REN.aIAA 31.0607142857
+ 111  REN.aIND 9.7232160000
+ 112  REN.RUP 1.6829818808
+ 113  REN.RUN 3.1256165054
+ 114  REN.URP 0.3352718177
+ 115  REN.URN 3.8747100193
+ 116  REN.ROW 138.5000000000
+ 117  ELV.aVIV 7.8000000000
+ 118  ELV.aELV 21.5094553806
+ 119  ELV.aIAA 80.7578571429
+ 120  ELV.aIND 36.4620600000
+ 121  ELV.aSER 36.0152477419
+ 122  ELV.RUP 57.9270493213
+ 123  ELV.RUN 107.5815156007
+ 124  ELV.URP 15.8672518053
+ 125  ELV.URN 133.3647860085
+ 126  ELV.SI 16.3000000000
+ 127  ELV.ROW 5.0000000000
+ 128  IAA.aELV 28.6792738408
+ 129  IAA.aIAA 93.1821428571
+ 130  IAA.aIND 24.3080400000
+ 131  IAA.aSER 108.0457432258
+ 132  IAA.aADM 13.0491666667
+ 133  IAA.RUP 130.2156824244
+ 134  IAA.RUN 241.8352157470
+ 135  IAA.URP 47.2490460579
+ 136  IAA.URN 417.5703296360
+ 137  IAA.ROW 80.4000000000
+ 138  IND.aVIV 54.6000000000
+ 139  IND.aRIZP 5.9371812500
+ 140  IND.aRIZI 0.7231853600
+ 141  IND.aMARP 2.4387063429
+ 142  IND.aMARI 0.2012257000
+ 143  IND.aREN 31.9200000000
+ 144  IND.aELV 21.5094553806
+ 145  IND.aIAA 124.2428571429
+ 146  IND.aIND 668.4711000000
+ 147  IND.aSER 360.1524774194
+ 148  IND.aADM 117.4425000000
+ 149  IND.RUP 63.5931435936
+ 150  IND.RUN 140.2491259975
+ 151  IND.URP 21.3782269929
+ 152  IND.URN 329.4219832406
+ 153  IND.SI 1119.9680000000
+ 154  IND.ROW 670.4240000000
+ 155  SER.aVIV 46.8000000000
+ 156  SER.aRIZP 3.5623087500
+ 157  SER.aRIZI 0.3499284000
+ 158  SER.aMARP 1.2193531714
+ 159  SER.aMARI 0.0835860600
+ 160  SER.aREN 17.0240000000
+ 161  SER.aELV 35.8490923010
+ 162  SER.aIAA 145.9853571429
+ 163  SER.aIND 476.4375840000
+ 164  SER.aSER 642.2719180645
+ 165  SER.aADM 130.4916666667
+ 166  SER.RUP 133.6871414412
+ 167  SER.RUN 310.3529668154
+ 168  SER.URP 57.9250619614
+ 169  SER.URN 923.3591501364
+ 170  SER.SI 185.0000000000
+ 171  SER.ROW 447.2000000000
+ 172  ADM.aSER 12.0050825806
+ 173  ADM.RUP 23.8028919540
+ 174  ADM.RUN 61.0470496458
+ 175  ADM.URP 9.8223927642
+ 176  ADM.URN 148.7459163886
+ 177  ADM.GOV 676.6600000000
+ 178  LNQ.aVIV 212.1600000000
+ 179  LNQ.aRIZP 13.1370618750
+ 180  LNQ.aRIZI 0.9748830000
+ 181  LNQ.aMARP 13.7109489944
+ 182  LNQ.aMARI 0.3189519375
+ 183  LNQ.aREN 41.0400000000
+ 184  LNQ.aELV 184.0253404784
+ 185  LNQ.aIAA 100.3500000000
+ 186  LNQ.aIND 202.5670000000
+ 187  LNQ.aSER 548.4427200000
+ 188  LNQ.aADM 100.6650000000
+ 189  LQ.aIAA 50.1750000000
+ 190  LQ.aIND 162.0536000000
+ 191  LQ.aSER 528.8554800000
+ 192  LQ.aADM 469.7700000000
+ 193  CAP.aVIV 99.8400000000
+ 194  CAP.aMARP 2.9806410857
+ 195  CAP.aREN 20.5200000000
+ 196  CAP.aELV 150.5661876641
+ 197  CAP.aIAA 183.9750000000
+ 198  CAP.aIND 445.6474000000
+ 199  CAP.aSER 881.4258000000
+ 200  CAP.aADM 100.6650000000
+ 201  TER.aVIV 312.0000000000
+ 202  TER.aREN 75.2400000000
+ 203  TSP.aRIZP 3.2050011250
+ 204  TSP.aRIZI 0.7016650000
+ 205  TSP.aMARP 13.1148207773
+ 206  TSP.aMARI 0.9164980625
+ 207  RUP.LNQ 311.8262193828
+ 208  RUP.LQ 12.1085408000
+ 209  RUP.CAP 56.5686008625
+ 210  RUP.TER 162.6408000000
+ 211  RUP.TSP 8.0720932342
+ 212  RUP.GOV 18.0000000000
+ 213  RUP.ROW 55.0000000000
+ 214  RUN.LNQ 467.7393290742
+ 215  RUN.LQ 157.4110304000
+ 216  RUN.CAP 414.8364063250
+ 217  RUN.TER 205.2372000000
+ 218  RUN.TSP 8.9689924824
+ 219  RUN.GOV 12.0000000000
+ 220  RUN.ROW 110.0000000000
+ 221  URP.LNQ 120.4783120343
+ 222  URP.LQ 24.2170816000
+ 223  URP.CAP 18.8562002875
+ 224  URP.TSP 0.1793798496
+ 225  URP.GOV 10.0000000000
+ 226  URP.ROW 25.0000000000
+ 227  URN.LNQ 517.3480457941
+ 228  URN.LQ 1017.1174272000
+ 229  URN.CAP 1395.3588212749
+ 230  URN.TER 19.3620000000
+ 231  URN.TSP 0.7175193986
+ 232  URN.GOV 20.0000000000
+ 233  URN.ROW 215.6000000000
+ 234  GOV.TD 192.4580000000
+ 235  GOV.TX 277.0611026500
+ 236  GOV.TM 197.2038973500
+ 237  GOV.ROW 38.0000000000
+ 238  TD.RUP 1.1226810613
+ 239  TD.RUN 18.5635878630
+ 240  TD.URP 0.8935665285
+ 241  TD.URN 171.8781645472
+ 242  TX.VIV 3.3999067496
+ 243  TX.LEG 0.1668770786
+ 244  TX.REN 0.4585105089
+ 245  TX.ELV 2.1873256547
+ 246  TX.IAA 62.3803547414
+ 247  TX.IND 161.3012710702
+ 248  TX.SER 47.1668568464
+ 249  TM.VIV 1.0000000000
+ 250  TM.RIZ 4.5630000000
+ 251  TM.LEG 0.8000000000
+ 252  TM.REN 0.1000000000
+ 253  TM.ELV 5.0100000000
+ 254  TM.IAA 27.7400000000
+ 255  TM.IND 157.9908973500
+ 256  SI.RUP 34.0336172966
+ 257  SI.RUN 247.1808430787
+ 258  SI.URP 14.4079431928
+ 259  SI.URN 877.8955964319
+ 260  SI.GOV -31.9370000000
+ 261  SI.ROW 179.6870000000
+ 262  ROW.VIV 20.0000000000
+ 263  ROW.RIZ 35.1000000000
+ 264  ROW.LEG 4.0000000000
+ 265  ROW.REN 2.0000000000
+ 266  ROW.ELV 33.4000000000
+ 267  ROW.IAA 138.7000000000
+ 268  ROW.IND 1387.7110000000
+ 269  ROW.SER 351.2000000000
+ 270  / ;
+ 271   
+ 272  Parameters
+ 273     totLig(ac)  'total de la ligne  = recettes du compte'
+ 274     totCol(ac)  'total de la colonne = depenses du compte'
+ 275     chkSAM(ac)  'ecart recettes - depenses (doit etre nul)' ;
+ 276  totLig(ac) = sum(acp, SAM(ac,acp));
+ 277  totCol(ac) = sum(acp, SAM(acp,ac));
+ 278  chkSAM(ac) = totLig(ac) - totCol(ac);
+ 279  abort$(smax(ac, abs(chkSAM(ac))) > 1e-6) 'MCS non equilibree', chkSAM;
+ 280   
+ 281  * Le PIB lu de trois facons dans la MCS : les trois doivent coincider
+ 282  Scalars
+ 283     PIBprod 'PIB, optique production : valeur ajoutee + impots sur les produits'
+ 284     PIBdep  'PIB, optique depense : C + G + I + X - M'
+ 285     PIBrev  'PIB, optique revenu : revenus des facteurs + impots sur les produits' ;
+ 286  PIBprod = sum((f,j), SAM(f,j)) + sum(i, SAM('TX',i) + SAM('TM',i));
+ 287  PIBdep  = sum((i,h), SAM(i,h)) + sum(i, SAM(i,'GOV') + SAM(i,'SI') + SAM(i,'ROW') - SAM('ROW',i));
+ 288  PIBrev  = sum((h,f), SAM(h,f)) + SAM('GOV','TX') + SAM('GOV','TM');
+ 289  display totLig, PIBprod, PIBdep, PIBrev;
+ 290  abort$(abs(PIBprod - PIBdep) + abs(PIBprod - PIBrev) > 1e-6) 'les trois optiques du PIB different';
+ 291   
+ 292  * ============================================================================
+ 293  * ETAPE 3. STANDARDISER : DE LA MCS AUX VALEURS DE REFERENCE DU MODELE
+ 294  * La MCS donne des VALEURS (prix x quantite). On choisit les unites de quantite
+ 295  * pour que les prix de base valent 1 : chaque valeur devient alors un VOLUME.
+ 296  * Le suffixe O ("origine") designe la valeur de reference d une variable.
+ 297  * ============================================================================
+ 298  Parameters
+ 299     XSO(j)   'production de la branche'
+ 300     VAO(j)   'valeur ajoutee'
+ 301     CIO(j)   'consommation intermediaire totale (volume)'
+ 302     PCIO(j)  'prix de la consommation intermediaire'
+ 303     FDO(f,j) 'demande de facteur'
+ 304     DIO(i,j) 'consommation intermediaire du produit i par la branche j (volume)'
+ 305     XSCO(i)  'production du produit local'
+ 306     EXO(i)   'exportations'
+ 307     DSO(i)   'ventes locales du produit local'
+ 308     IMO(i)   'importations (volume, droits compris dans l unite)'
+ 309     QO(i)    'offre du produit composite'
+ 310     PCO(i)   'prix a la consommation (1 + taxe)'
+ 311     PWMO(i)  'prix mondial des importations'
+ 312     CO(i,h)  'consommation des menages (volume)'
+ 313     CGO(i)   'consommation publique (volume)'
+ 314     INVO(i)  'investissement (volume)'
+ 315     YFO(f)   'revenu du facteur'
+ 316     LSO(f)   'offre du facteur'
+ 317     YHO(h)   'revenu du menage'
+ 318     CTHO(h)  'budget de consommation'
+ 319     SHO(h)   'epargne du menage'
+ 320     YGO      'recettes de l Etat'
+ 321     SGO      'epargne de l Etat'
+ 322     SFO      'epargne etrangere'
+ 323     ITO      'investissement total'
+ 324     TRGO(h)  'transferts publics'
+ 325     TRRO(h)  'transferts des migrants'
+ 326     TRGRO    'dons recus par l Etat'
+ 327     GDPO     'PIB aux prix du marche'
+ 328     tm(i)    'taux de droit de douane'
+ 329     tm0(i)   'taux de droit de douane de reference'
+ 330     tx(i)    'taux de taxe sur les produits'
+ 331     td(h)    'taux d impot direct'
+ 332     psh(h)   'propension a epargner le revenu disponible'
+ 333     lam(h,f) 'part du revenu du facteur f recue par le menage h'
+ 334     mu(i)    'part du produit i dans la depense d investissement'
+ 335     v(j)     'valeur ajoutee par unite produite'
+ 336     io(j)    'consommation intermediaire par unite produite'
+ 337     aij(i,j) 'part du produit i dans la consommation intermediaire de j' ;
+ 338   
+ 339  * --- branches : la ligne de la branche donne sa production, sa colonne ses couts
+ 340  XSO(j)    = sum(i, SAM(j,i));
+ 341  VAO(j)    = sum(f, SAM(f,j));
+ 342  FDO(f,j)  = SAM(f,j);                              // remuneration de base = 1, donc valeur = quantite
+ 343  * --- produits : production locale, exportations, ventes locales, importations
+ 344  iim(i)    = yes$SAM('ROW',i);
+ 345  iex(i)    = yes$SAM(i,'ROW');
+ 346  XSCO(i)   = sum(j, SAM(j,i));
+ 347  EXO(i)    = SAM(i,'ROW');
+ 348  DSO(i)    = XSCO(i) - EXO(i);
+ 349  IMO(i)    = SAM('ROW',i) + SAM('TM',i);            // unite d importation = 1 FCFA droits compris
+ 350  QO(i)     = DSO(i) + IMO(i);                       // offre composite hors taxe sur les produits
+ 351  * --- taux de taxe : un impot divise par son assiette
+ 352  tm(i)$iim(i)   = SAM('TM',i)/SAM('ROW',i);
+ 353  tm0(i)         = tm(i);
+ 354  PWMO(i)$iim(i) = 1/(1 + tm(i));                    // pour que le prix interieur PM = E*PWM*(1+tm) vaille 1
+ 355  tx(i)     = SAM('TX',i)/QO(i);
+ 356  PCO(i)    = 1 + tx(i);                             // seul prix de base different de 1
+ 357  td(h)     = SAM('TD',h)/sum(ac, SAM(h,ac));
+ 358  * --- volumes des demandes : valeur de la MCS divisee par le prix a la consommation
+ 359  DIO(i,j)  = SAM(i,j)/PCO(i);
+ 360  CO(i,h)   = SAM(i,h)/PCO(i);
+ 361  CGO(i)    = SAM(i,'GOV')/PCO(i);
+ 362  INVO(i)   = SAM(i,'SI')/PCO(i);
+ 363  * --- coefficients techniques (technologie de Leontief)
+ 364  CIO(j)    = sum(i, DIO(i,j));
+ 365  PCIO(j)   = sum(i, SAM(i,j))/CIO(j);
+ 366  v(j)      = VAO(j)/XSO(j);
+ 367  io(j)     = CIO(j)/XSO(j);
+ 368  aij(i,j)  = DIO(i,j)/CIO(j);
+ 369  * --- revenus, transferts, epargne
+ 370  YFO(f)    = sum(j, SAM(f,j));
+ 371  LSO(f)    = YFO(f);
+ 372  lam(h,f)  = SAM(h,f)/YFO(f);
+ 373  TRGO(h)   = SAM(h,'GOV');
+ 374  TRRO(h)   = SAM(h,'ROW');
+ 375  TRGRO     = SAM('GOV','ROW');
+ 376  YHO(h)    = sum(ac, SAM(h,ac));
+ 377  SHO(h)    = SAM('SI',h);
+ 378  CTHO(h)   = sum(i, SAM(i,h));
+ 379  psh(h)    = SHO(h)/(SHO(h) + CTHO(h));
+ 380  YGO       = sum(ac, SAM('GOV',ac));
+ 381  SGO       = SAM('SI','GOV');
+ 382  SFO       = SAM('SI','ROW');
+ 383  ITO       = sum(i, SAM(i,'SI'));
+ 384  mu(i)     = SAM(i,'SI')/ITO;
+ 385  GDPO      = sum(i, PCO(i)*(sum(h, CO(i,h)) + CGO(i) + INVO(i)) + EXO(i) - PWMO(i)*IMO(i));
+ 386   
+ 387  * controle : ressources = emplois de chaque produit
+ 388  abort$(abs(sum(i, PCO(i)*QO(i) + EXO(i)) - sum(i, XSCO(i) + IMO(i) + SAM('TX',i))) > 1e-6) 'comptes de produits incoherents';
+ 389  display XSO, VAO, v, io, tm, tx, td, psh, mu, lam, GDPO;
+ 390   
+ 391  * ============================================================================
+ 392  * ETAPE 4. LES ELASTICITES : LA SEULE INFORMATION QUI NE VIENT PAS DE LA MCS
+ 393  * ============================================================================
+ 394  Parameters
+ 395     sigVA(j) 'elasticite de substitution entre facteurs'
+ 396         / aVIV 0.5, aRIZP 0.4, aRIZI 0.3, aMARP 0.5, aMARI 0.3, aREN 0.5, aELV 0.6
+ 397           aIAA 0.8, aIND 0.8, aSER 0.9, aADM 0.6 /
+ 398     sigM(i)  'elasticite d Armington (importations - production locale)'
+ 399         / VIV 1.3, RIZ 2.6, LEG 1.85, REN 2.45, ELV 1.5, IAA 2.0, IND 1.2, SER 0.8 /   // agricoles : GTAP (Hertel et al., 2007)
+ 400     sigX(i)  'elasticite de transformation CET (exportations - ventes locales)'
+ 401         / VIV 1.5, LEG 1.5, REN 3.0, ELV 1.5, IAA 2.0, IND 2.0, SER 1.5 /
+ 402     frisch(h) 'parametre de Frisch'
+ 403         / RUP -5.0, RUN -3.5, URP -4.5, URN -2.5 / ;
+ 404  * vivriers, riz, legumes : elasticites-depense estimees au Togo par milieu (Lanie, 2019)
+ 405  Table eta(i,h) 'elasticites-revenu de la demande'
+ 406            RUP    RUN    URP    URN
+ 407     VIV    0.38   0.38   0.40   0.40
+ 408     RIZ    0.17   0.17   0.39   0.39
+ 409     LEG    0.34   0.34   0.57   0.57
+ 410     REN    0.80   0.80   0.80   0.80
+ 411     ELV    1.15   1.05   1.10   0.95
+ 412     IAA    1.05   1.00   1.00   0.90
+ 413     IND    1.20   1.15   1.15   1.10
+ 414     SER    1.30   1.25   1.25   1.15
+ 415     ADM    1.20   1.20   1.20   1.15 ;
+ 416   
+ 417  * ============================================================================
+ 418  * ETAPE 5. LE CALIBRAGE : CHOISIR LES PARAMETRES POUR QUE LE MODELE REPRODUISE LA MCS
+ 419  * ============================================================================
+ 420  Parameters
+ 421     dlt(f,j) 'CES de la valeur ajoutee : parametre de part du facteur'
+ 422     AA(j)    'CES de la valeur ajoutee : parametre d echelle (productivite)'
+ 423     AAb(j)   'parametre d echelle de reference'
+ 424     rhoM(i)  'Armington : exposant'
+ 425     bm(i)    'Armington : parametre de part des importations'
+ 426     BMM(i)   'Armington : parametre d echelle'
+ 427     rhoX(i)  'CET : exposant'
+ 428     bx(i)    'CET : parametre de part des exportations'
+ 429     BXX(i)   'CET : parametre d echelle'
+ 430     bet(i,h) 'LES : part marginale du budget'
+ 431     gam(i,h) 'LES : consommation minimale (volume)'
+ 432     tsm(j)   'multiplicateur de la terre specifique (choc d amenagement)'
+ 433     dsvS     'service de la dette verse au reste du monde' / 0 /
+ 434     fChoS    'indicateur : bouclage avec sous-emploi' / 0 / ;
+ 435  tsm(j) = 1;
+ 436   
+ 437  * --- valeur ajoutee CES : avec des remunerations de base egales a 1,
+ 438  *     la demande de facteur FD = VA*(dlt*PVA/WF)**sig * AA**(sig-1) doit rendre FDO
+ 439  dlt(f,j)$FDO(f,j) = FDO(f,j)**(1/sigVA(j))/sum(fp$FDO(fp,j), FDO(fp,j)**(1/sigVA(j)));
+ 440  AA(j)  = VAO(j)/sum(f$FDO(f,j), dlt(f,j)*FDO(f,j)**((sigVA(j) - 1)/sigVA(j)))**(sigVA(j)/(sigVA(j) - 1));
+ 441  AAb(j) = AA(j);
+ 442  * --- Armington : le rapport IM/DS observe fixe le parametre de part
+ 443  rhoM(i)$iim(i) = 1/sigM(i) - 1;
+ 444  bm(i)$iim(i)   = (IMO(i)/DSO(i))**(1/sigM(i))/(1 + (IMO(i)/DSO(i))**(1/sigM(i)));
+ 445  BMM(i)$iim(i)  = QO(i)/(bm(i)*IMO(i)**(-rhoM(i)) + (1 - bm(i))*DSO(i)**(-rhoM(i)))**(-1/rhoM(i));
+ 446  * --- CET : le rapport EX/DS observe fixe le parametre de part
+ 447  rhoX(i)$iex(i) = (sigX(i) + 1)/sigX(i);
+ 448  bx(i)$iex(i)   = 1/(1 + (EXO(i)/DSO(i))**(1/sigX(i)));
+ 449  BXX(i)$iex(i)  = XSCO(i)/(bx(i)*EXO(i)**rhoX(i) + (1 - bx(i))*DSO(i)**rhoX(i))**(1/rhoX(i));
+ 450  * --- systeme lineaire de depenses (LES) : elasticites-revenu et parametre de Frisch
+ 451  bet(i,h)$CO(i,h) = eta(i,h)*PCO(i)*CO(i,h)/sum(ip, eta(ip,h)*PCO(ip)*CO(ip,h));
+ 452  gam(i,h)$CO(i,h) = CO(i,h) + bet(i,h)*CTHO(h)/(PCO(i)*frisch(h));
+ 453  display dlt, AA, bm, BMM, bx, BXX, bet, gam;
+ 454   
+ 455  * ============================================================================
+ 456  * ETAPE 6. LES VARIABLES ET LES EQUATIONS DU MODELE
+ 457  * ============================================================================
+ 458  Positive Variables
+ 459     XS(j)    'production de la branche'
+ 460     VA(j)    'valeur ajoutee'
+ 461     CI(j)    'consommation intermediaire totale'
+ 462     DI(i,j)  'consommation intermediaire du produit i'
+ 463     FD(f,j)  'demande de facteur'
+ 464     LS(f)    'offre de facteur mobile'
+ 465     XSC(i)   'offre du produit local'
+ 466     EX(i)    'exportations'
+ 467     DS(i)    'ventes locales du produit local'
+ 468     IM(i)    'importations'
+ 469     Q(i)     'offre du produit composite'
+ 470     C(i,h)   'consommation des menages'
+ 471     INV(i)   'demande d investissement'
+ 472     PP(j)    'prix a la production de la branche'
+ 473     PVA(j)   'prix de la valeur ajoutee'
+ 474     PCI(j)   'prix de la consommation intermediaire'
+ 475     WF(f,j)  'remuneration du facteur dans la branche'
+ 476     W(f)     'remuneration du facteur mobile'
+ 477     P(i)     'prix du produit local'
+ 478     PL(i)    'prix des ventes locales'
+ 479     PE(i)    'prix des exportations en monnaie locale'
+ 480     PM(i)    'prix des importations en monnaie locale'
+ 481     PQ(i)    'prix du produit composite hors taxe'
+ 482     PC(i)    'prix a la consommation'
+ 483     PIXCON   'indice des prix a la consommation'
+ 484     YF(f)    'revenu des facteurs'
+ 485     YH(h)    'revenu des menages'
+ 486     CTH(h)   'budget de consommation des menages'
+ 487     YG       'recettes de l Etat'
+ 488     IT       'investissement total'
+ 489     E        'taux de change nominal (numeraire)' ;
+ 490  Variables
+ 491     SH(h)    'epargne des menages'
+ 492     SG       'epargne de l Etat'
+ 493     SF       'epargne etrangere en devises'
+ 494     LEON     'excedent de la loi de Walras (doit etre nul)' ;
+ 495  Parameters
+ 496     CG(i)    'consommation publique en volume (fixe)'
+ 497     TRG(h)   'transferts publics reels (fixes)'
+ 498     TRR(h)   'transferts des migrants en devises (fixes)'
+ 499     TRGR     'dons recus par l Etat en devises (fixes)'
+ 500     PWM(i)   'prix mondial des importations (fixe : petit pays)'
+ 501     PWE(i)   'prix mondial des exportations (fixe : petit pays)' ;
+ 502   
+ 503  Equations
+ 504  *  bloc 1 : production
+ 505     eVA(j)     'valeur ajoutee proportionnelle a la production (Leontief)'
+ 506     eCI(j)     'consommation intermediaire proportionnelle a la production'
+ 507     eDI(i,j)   'composition fixe de la consommation intermediaire'
+ 508     eFD(f,j)   'demande de facteur (CES, minimisation du cout)'
+ 509     ePVA(j)    'la valeur ajoutee paie exactement les facteurs'
+ 510     ePCI(j)    'prix de la consommation intermediaire'
+ 511     ePP(j)     'profit nul : la recette couvre VA + CI'
+ 512     ePPP(j)    'le prix de la branche est celui de son produit'
+ 513     eXSC(i)    'offre du produit = somme des branches qui le fabriquent'
+ 514  *  bloc 2 : marches des facteurs
+ 515     eWF(f,j)   'facteur mobile : meme remuneration dans toutes les branches'
+ 516     eFmkt(f)   'equilibre du marche du facteur mobile'
+ 517     eWR        'variante sous-emploi : salaire reel non qualifie fixe'
+ 518  *  bloc 3 : commerce exterieur
+ 519     eCET(i)    'transformation entre exportations et ventes locales (CET)'
+ 520     eCETn(i)   'produit non exporte'
+ 521     eEXS(i)    'offre d exportations'
+ 522     eP(i)      'prix moyen recu par le producteur'
+ 523     ePE(i)     'prix des exportations'
+ 524     eARM(i)    'produit composite d Armington (CES)'
+ 525     eARMn(i)   'produit non importe'
+ 526     eIMD(i)    'demande d importations'
+ 527     ePQ(i)     'prix du produit composite'
+ 528     ePM(i)     'prix des importations, droit de douane compris'
+ 529     ePC(i)     'prix a la consommation, taxe comprise'
+ 530  *  bloc 4 : revenus, demande, epargne
+ 531     eYF(f)     'revenu des facteurs'
+ 532     eYH(h)     'revenu des menages'
+ 533     eCTH(h)    'budget de consommation'
+ 534     eSH(h)     'epargne des menages'
+ 535     eLES(i,h)  'demande des menages (systeme lineaire de depenses)'
+ 536     eYG        'recettes de l Etat'
+ 537     eSG        'epargne de l Etat'
+ 538     eIT        'investissement total = epargne totale'
+ 539     eINV(i)    'demande d investissement par produit'
+ 540  *  bloc 5 : equilibres
+ 541     eQ(i)      'equilibre du marche de chaque produit'
+ 542     eBOP       'balance des paiements (avec la variable de controle LEON)'
+ 543     ePIX       'indice des prix a la consommation' ;
+ 544   
+ 545  * --- bloc 1 : production
+ 546  eVA(j)..                VA(j) =e= v(j)*XS(j);
+ 547  eCI(j)..                CI(j) =e= io(j)*XS(j);
+ 548  eDI(i,j)$aij(i,j)..     DI(i,j) =e= aij(i,j)*CI(j);
+ 549  eFD(f,j)$FDO(f,j)..     FD(f,j) =e= VA(j)*(dlt(f,j)*PVA(j)/WF(f,j))**sigVA(j) * AA(j)**(sigVA(j) - 1);
+ 550  ePVA(j)..               PVA(j)*VA(j) =e= sum(f$FDO(f,j), WF(f,j)*FD(f,j));
+ 551  ePCI(j)..               PCI(j)*CI(j) =e= sum(i$aij(i,j), PC(i)*DI(i,j));
+ 552  ePP(j)..                PP(j)*XS(j) =e= PVA(j)*VA(j) + PCI(j)*CI(j);
+ 553  ePPP(j)..               PP(j) =e= sum(i$mji(j,i), P(i));
+ 554  eXSC(i)..               XSC(i) =e= sum(j$mji(j,i), XS(j));
+ 555  * --- bloc 2 : marches des facteurs
+ 556  eWF(f,j)$(fmob(f) and FDO(f,j))..  WF(f,j) =e= W(f);
+ 557  eFmkt(f)$fmob(f)..      sum(j$FDO(f,j), FD(f,j)) =e= LS(f);
+ 558  eWR$fChoS..             W('LNQ') =e= PIXCON;
+ 559  * --- bloc 3 : commerce exterieur
+ 560  eCET(i)$iex(i)..         XSC(i) =e= BXX(i)*(bx(i)*EX(i)**rhoX(i) + (1 - bx(i))*DS(i)**rhoX(i))**(1/rhoX(i));
+ 561  eEXS(i)$iex(i)..         EX(i) =e= DS(i)*((1 - bx(i))/bx(i)*PE(i)/PL(i))**sigX(i);
+ 562  eCETn(i)$(not iex(i))..  XSC(i) =e= DS(i);
+ 563  eP(i)..                  P(i)*XSC(i) =e= PL(i)*DS(i) + (PE(i)*EX(i))$iex(i);
+ 564  ePE(i)$iex(i)..          PE(i) =e= E*PWE(i);
+ 565  eARM(i)$iim(i)..         Q(i) =e= BMM(i)*(bm(i)*IM(i)**(-rhoM(i)) + (1 - bm(i))*DS(i)**(-rhoM(i)))**(-1/rhoM(i));
+ 566  eIMD(i)$iim(i)..         IM(i) =e= DS(i)*(bm(i)/(1 - bm(i))*PL(i)/PM(i))**sigM(i);
+ 567  eARMn(i)$(not iim(i))..  Q(i) =e= DS(i);
+ 568  ePQ(i)..                 PQ(i)*Q(i) =e= PL(i)*DS(i) + (PM(i)*IM(i))$iim(i);
+ 569  ePM(i)$iim(i)..          PM(i) =e= E*PWM(i)*(1 + tm(i));
+ 570  ePC(i)..                 PC(i) =e= (1 + tx(i))*PQ(i);
+ 571  * --- bloc 4 : revenus, demande, epargne
+ 572  eYF(f)..                YF(f) =e= sum(j$FDO(f,j), WF(f,j)*FD(f,j));
+ 573  eYH(h)..                YH(h) =e= sum(f, lam(h,f)*YF(f)) + PIXCON*TRG(h) + E*TRR(h);
+ 574  eCTH(h)..               CTH(h) =e= (1 - psh(h))*(1 - td(h))*YH(h);
+ 575  eSH(h)..                SH(h) =e= psh(h)*(1 - td(h))*YH(h);
+ 576  eLES(i,h)$CO(i,h)..     PC(i)*C(i,h) =e= PC(i)*gam(i,h) + bet(i,h)*(CTH(h) - sum(ip$CO(ip,h), PC(ip)*gam(ip,h)));
+ 577  eYG..                   YG =e= sum(h, td(h)*YH(h)) + sum(i, tx(i)*PQ(i)*Q(i))
+ 578                                 + sum(i$iim(i), tm(i)*E*PWM(i)*IM(i)) + E*TRGR;
+ 579  eSG..                   SG =e= YG - sum(i, PC(i)*CG(i)) - PIXCON*sum(h, TRG(h)) - E*dsvS;
+ 580  eIT..                   IT =e= sum(h, SH(h)) + SG + E*SF;
+ 581  eINV(i)$INVO(i)..       PC(i)*INV(i) =e= mu(i)*IT;
+ 582  * --- bloc 5 : equilibres
+ 583  eQ(i)..                 Q(i) =e= sum(h$CO(i,h), C(i,h)) + CG(i) + INV(i)$INVO(i) + sum(j$aij(i,j), DI(i,j));
+ 584  eBOP..                  sum(i$iim(i), PWM(i)*IM(i)) + dsvS =e= sum(i$iex(i), PWE(i)*EX(i)) + sum(h, TRR(h)) + TRGR + SF + LEON;
+ 585  ePIX..                  PIXCON =e= sum((i,h), PC(i)*CO(i,h))/sum((i,h), PCO(i)*CO(i,h));
+ 586   
+ 587  Model megc 'MEGC didactique du Togo' / all / ;
+ 588  megc.holdFixed = 1;  megc.tolInfRep = 1e-7;
+ 589   
+ 590  * ============================================================================
+ 591  * ETAPE 8 (declarations). LES SIMULATIONS
+ 592  * ============================================================================
+ 593  Sets
+ 594     sim 'simulations'
+ 595         / REF   'reference : aucun choc, le modele doit rendre la MCS'
+ 596           HOM   'test d homogeneite : numeraire multiplie par 2'
+ 597           EX1   'exercice 1 : suppression du droit de douane sur le riz'
+ 598           EX2   'exercice 2 : prix mondial des produits de rente + 20 %'
+ 599           EX3   'exercice 3 : productivite des cultures vivrieres + 5 %'
+ 600           P1    'programme, phase 1 : 6 000 ha de bas-fonds + 1 200 ha irrigues'
+ 601           BF    'programme, budget de la phase 1 entierement en bas-fonds'
+ 602           P1CHO 'phase 1 avec sous-emploi du travail non qualifie' /
+ 603     sc  'scenarios d amenagement du modele sectoriel' / P1, BF, IR, CN /
+ 604     simsc(sim,sc) 'scenario d amenagement de chaque simulation' / (P1,P1CHO).P1, BF.BF /
+ 605     y   'annees de l analyse couts-avantages' / y1*y20 /
+ 606     itr 'iterations de la dichotomie du TRE'  / it1*it60 / ;
+ 607  Parameters
+ 608     qam(sc,j)  'production des terres specifiques a technologie constante, reference = 1'
+ 609     effP(sc,y) 'part de l avantage de croisiere atteinte dans l annee'
+ 610     cstP(sc,y) 'couts du programme (millions de FCFA)'
+ 611     GPE(sc)    'avantage annuel du modele sectoriel (millions de FCFA)'
+ 612     invP(sc)   'investissement total (millions de FCFA)'
+ 613     dviv(sc)   'gain net des cultures vivrieres (millions de FCFA)' ;
+INCLUDE    D:\GAMS\Projets\MEGC_didacticiel\chocs_promat.inc
+ 615  qam('P1','aRIZP') = 0.94897225;
+ 616  qam('P1','aRIZI') = 1.96646507;
+ 617  qam('P1','aMARI') = 3.93315461;
+ 618  qam('BF','aRIZP') = 0.87960115;
+ 619  qam('BF','aRIZI') = 3.28035270;
+ 620  qam('BF','aMARI') = 4.70231154;
+ 621  qam('IR','aRIZP') = 1.00000000;
+ 622  qam('IR','aRIZI') = 1.00000000;
+ 623  qam('IR','aMARI') = 3.35328357;
+ 624  qam('CN','aRIZP') = 0.94438503;
+ 625  qam('CN','aRIZI') = 2.05334692;
+ 626  qam('CN','aMARI') = 9.29363999;
+ 627  dviv('P1') = 74.601897;
+ 628  effP('P1','y4') = 0.25000000;
+ 629  effP('P1','y5') = 0.62500000;
+ 630  effP('P1','y6') = 0.87500000;
+ 631  effP('P1','y7') = 1.00000000;
+ 632  effP('P1','y8') = 1.00000000;
+ 633  effP('P1','y9') = 1.00000000;
+ 634  effP('P1','y10') = 1.00000000;
+ 635  effP('P1','y11') = 1.00000000;
+ 636  effP('P1','y12') = 1.00000000;
+ 637  effP('P1','y13') = 1.00000000;
+ 638  effP('P1','y14') = 1.00000000;
+ 639  effP('P1','y15') = 1.00000000;
+ 640  effP('P1','y16') = 1.00000000;
+ 641  effP('P1','y17') = 1.00000000;
+ 642  effP('P1','y18') = 1.00000000;
+ 643  effP('P1','y19') = 1.00000000;
+ 644  effP('P1','y20') = 1.00000000;
+ 645  cstP('P1','y1') = 6297.600000;
+ 646  cstP('P1','y3') = 12013.200000;
+ 647  cstP('P1','y4') = 12380.700000;
+ 648  cstP('P1','y5') = 735.000000;
+ 649  cstP('P1','y6') = 735.000000;
+ 650  cstP('P1','y7') = 735.000000;
+ 651  cstP('P1','y8') = 735.000000;
+ 652  cstP('P1','y9') = 735.000000;
+ 653  cstP('P1','y10') = 735.000000;
+ 654  cstP('P1','y11') = 735.000000;
+ 655  cstP('P1','y12') = 735.000000;
+ 656  cstP('P1','y13') = 3735.000000;
+ 657  cstP('P1','y14') = 3735.000000;
+ 658  cstP('P1','y15') = 735.000000;
+ 659  cstP('P1','y16') = 735.000000;
+ 660  cstP('P1','y17') = 735.000000;
+ 661  cstP('P1','y18') = 735.000000;
+ 662  cstP('P1','y19') = 735.000000;
+ 663  cstP('P1','y20') = 735.000000;
+ 664  GPE('P1') = 3154.152662;
+ 665  invP('P1') = 30324.000000;
+ 666  dviv('BF') = -0.000000;
+ 667  effP('BF','y4') = 0.25000000;
+ 668  effP('BF','y5') = 0.62500000;
+ 669  effP('BF','y6') = 0.87500000;
+ 670  effP('BF','y7') = 1.00000000;
+ 671  effP('BF','y8') = 1.00000000;
+ 672  effP('BF','y9') = 1.00000000;
+ 673  effP('BF','y10') = 1.00000000;
+ 674  effP('BF','y11') = 1.00000000;
+ 675  effP('BF','y12') = 1.00000000;
+ 676  effP('BF','y13') = 1.00000000;
+ 677  effP('BF','y14') = 1.00000000;
+ 678  effP('BF','y15') = 1.00000000;
+ 679  effP('BF','y16') = 1.00000000;
+ 680  effP('BF','y17') = 1.00000000;
+ 681  effP('BF','y18') = 1.00000000;
+ 682  effP('BF','y19') = 1.00000000;
+ 683  effP('BF','y20') = 1.00000000;
+ 684  cstP('BF','y1') = 9286.901961;
+ 685  cstP('BF','y3') = 10518.549020;
+ 686  cstP('BF','y4') = 10973.409020;
+ 687  cstP('BF','y5') = 909.720000;
+ 688  cstP('BF','y6') = 909.720000;
+ 689  cstP('BF','y7') = 909.720000;
+ 690  cstP('BF','y8') = 909.720000;
+ 691  cstP('BF','y9') = 909.720000;
+ 692  cstP('BF','y10') = 909.720000;
+ 693  cstP('BF','y11') = 909.720000;
+ 694  cstP('BF','y12') = 909.720000;
+ 695  cstP('BF','y13') = 909.720000;
+ 696  cstP('BF','y14') = 909.720000;
+ 697  cstP('BF','y15') = 909.720000;
+ 698  cstP('BF','y16') = 909.720000;
+ 699  cstP('BF','y17') = 909.720000;
+ 700  cstP('BF','y18') = 909.720000;
+ 701  cstP('BF','y19') = 909.720000;
+ 702  cstP('BF','y20') = 909.720000;
+ 703  GPE('BF') = 3975.967610;
+ 704  invP('BF') = 30324.000000;
+ 705  dviv('IR') = 129.477331;
+ 706  effP('IR','y4') = 0.25000000;
+ 707  effP('IR','y5') = 0.62500000;
+ 708  effP('IR','y6') = 0.87500000;
+ 709  effP('IR','y7') = 1.00000000;
+ 710  effP('IR','y8') = 1.00000000;
+ 711  effP('IR','y9') = 1.00000000;
+ 712  effP('IR','y10') = 1.00000000;
+ 713  effP('IR','y11') = 1.00000000;
+ 714  effP('IR','y12') = 1.00000000;
+ 715  effP('IR','y13') = 1.00000000;
+ 716  effP('IR','y14') = 1.00000000;
+ 717  effP('IR','y15') = 1.00000000;
+ 718  effP('IR','y16') = 1.00000000;
+ 719  effP('IR','y17') = 1.00000000;
+ 720  effP('IR','y18') = 1.00000000;
+ 721  effP('IR','y19') = 1.00000000;
+ 722  effP('IR','y20') = 1.00000000;
+ 723  cstP('IR','y1') = 4098.738462;
+ 724  cstP('IR','y3') = 13112.630769;
+ 725  cstP('IR','y4') = 13415.870769;
+ 726  cstP('IR','y5') = 606.480000;
+ 727  cstP('IR','y6') = 606.480000;
+ 728  cstP('IR','y7') = 606.480000;
+ 729  cstP('IR','y8') = 606.480000;
+ 730  cstP('IR','y9') = 606.480000;
+ 731  cstP('IR','y10') = 606.480000;
+ 732  cstP('IR','y11') = 606.480000;
+ 733  cstP('IR','y12') = 606.480000;
+ 734  cstP('IR','y13') = 5813.210769;
+ 735  cstP('IR','y14') = 5813.210769;
+ 736  cstP('IR','y15') = 606.480000;
+ 737  cstP('IR','y16') = 606.480000;
+ 738  cstP('IR','y17') = 606.480000;
+ 739  cstP('IR','y18') = 606.480000;
+ 740  cstP('IR','y19') = 606.480000;
+ 741  cstP('IR','y20') = 606.480000;
+ 742  GPE('IR') = 2493.974148;
+ 743  invP('IR') = 30324.000000;
+ 744  dviv('CN') = 418.398399;
+ 745  effP('CN','y4') = 0.10000000;
+ 746  effP('CN','y5') = 0.25000000;
+ 747  effP('CN','y6') = 0.45000000;
+ 748  effP('CN','y7') = 0.65000000;
+ 749  effP('CN','y8') = 0.85000000;
+ 750  effP('CN','y9') = 0.95000000;
+ 751  effP('CN','y10') = 1.00000000;
+ 752  effP('CN','y11') = 1.00000000;
+ 753  effP('CN','y12') = 1.00000000;
+ 754  effP('CN','y13') = 1.00000000;
+ 755  effP('CN','y14') = 1.00000000;
+ 756  effP('CN','y15') = 1.00000000;
+ 757  effP('CN','y16') = 1.00000000;
+ 758  effP('CN','y17') = 1.00000000;
+ 759  effP('CN','y18') = 1.00000000;
+ 760  effP('CN','y19') = 1.00000000;
+ 761  effP('CN','y20') = 1.00000000;
+ 762  cstP('CN','y1') = 16072.000000;
+ 763  cstP('CN','y3') = 17042.200000;
+ 764  cstP('CN','y4') = 17475.178000;
+ 765  cstP('CN','y5') = 17908.156000;
+ 766  cstP('CN','y6') = 18341.134000;
+ 767  cstP('CN','y7') = 18774.112000;
+ 768  cstP('CN','y8') = 2164.890000;
+ 769  cstP('CN','y9') = 2164.890000;
+ 770  cstP('CN','y10') = 2164.890000;
+ 771  cstP('CN','y11') = 2164.890000;
+ 772  cstP('CN','y12') = 2164.890000;
+ 773  cstP('CN','y13') = 8164.890000;
+ 774  cstP('CN','y14') = 8164.890000;
+ 775  cstP('CN','y15') = 8164.890000;
+ 776  cstP('CN','y16') = 8164.890000;
+ 777  cstP('CN','y17') = 8164.890000;
+ 778  cstP('CN','y18') = 2164.890000;
+ 779  cstP('CN','y19') = 2164.890000;
+ 780  cstP('CN','y20') = 2164.890000;
+ 781  GPE('CN') = 6276.923700;
+ 782  invP('CN') = 101283.000000;
+ 783   
+ 784  * Resultats conserves : le niveau de chaque variable dans chaque simulation
+ 785  Parameters
+ 786     nXS(sim,j), nVA(sim,j), nPP(sim,j), nPVA(sim,j), nFD(sim,f,j), nWF(sim,f,j), nW(sim,f), nLS(sim,f)
+ 787     nXSC(sim,i), nEX(sim,i), nDS(sim,i), nIM(sim,i), nQ(sim,i), nP(sim,i), nPL(sim,i), nPE(sim,i), nPM(sim,i), nPQ(sim,i), nPC(sim,i)
+ 788     nC(sim,i,h), nINV(sim,i), nDI(sim,i,j), nYF(sim,f), nYH(sim,h), nCTH(sim,h), nSH(sim,h)
+ 789     nScal(sim,*)   'grandeurs scalaires : YG, SG, IT, PIXCON, E, LEON, statut'
+ 790     nEV(sim,h)     'variation equivalente (milliards de FCFA)'
+ 791     nMac(sim,*)    'indicateurs macroeconomiques (ecarts a la reference)'
+ 792     absS, gdpS ;
+ 793   
+ 794  * ============================================================================
+ 795  * ETAPES 7 ET 8. BOUCLAGE, CHOCS ET RESOLUTION
+ 796  * ============================================================================
+ 797  CG(i) = CGO(i);  TRG(h) = TRGO(h);  TRR(h) = TRRO(h);  TRGR = TRGRO;
+ 798   
+ 799  loop(sim,
+ 800  *  --- 8a. remise a zero des chocs
+ 801     tm(i) = tm0(i);  PWM(i) = PWMO(i);  PWE(i) = 1;  AA(j) = AAb(j);  tsm(j) = 1;  dsvS = 0;  fChoS = 0;
+ 802   
+ 803  *  --- 8b. le choc de la simulation
+ 804     if(sameas(sim,'EX1'), tm('RIZ') = 0; );
+ 805     if(sameas(sim,'EX2'), PWE('REN') = 1.20; );
+ 806     if(sameas(sim,'EX3'), AA('aVIV') = 1.05*AAb('aVIV'); );
+ 807     loop(sc$simsc(sim,sc),
+ 808  *     terres amenagees : la quantite de terre specifique est multipliee
+ 809        tsm(j)$qam(sc,j) = qam(sc,j);
+ 810  *     mais irrigue de saison des pluies : gain de productivite de la branche vivriere
+ 811        AA('aVIV') = AAb('aVIV')*(1 + dviv(sc)/(1000*VAO('aVIV')));
+ 812     );
+ 813     if(sameas(sim,'P1CHO'), fChoS = 1; );
+ 814   
+ 815  *  --- 7a. quels facteurs sont mobiles ? travail et terre pluviale ; capital et terre specifique fixes par branche
+ 816     fmob(f) = yes$(sameas(f,'LNQ') or sameas(f,'LQ') or sameas(f,'TER'));
+ 817     fspe(f) = not fmob(f);
+ 818   
+ 819  *  --- point de depart du solveur = la situation de reference
+ 820     XS.l(j) = XSO(j);  VA.l(j) = VAO(j);  CI.l(j) = CIO(j);  DI.l(i,j) = DIO(i,j);
+ 821     XSC.l(i) = XSCO(i);  EX.l(i) = EXO(i);  DS.l(i) = DSO(i);  IM.l(i) = IMO(i);  Q.l(i) = QO(i);
+ 822     C.l(i,h) = CO(i,h);  INV.l(i) = INVO(i);
+ 823     PP.l(j) = 1;  PVA.l(j) = 1;  PCI.l(j) = PCIO(j);  WF.l(f,j)$FDO(f,j) = 1;  W.l(f) = 1;
+ 824     P.l(i) = 1;  PL.l(i) = 1;  PE.l(i) = 1;  PM.l(i) = 1;  PQ.l(i) = 1;  PC.l(i) = PCO(i);  PIXCON.l = 1;
+ 825     YF.l(f) = YFO(f);  YH.l(h) = YHO(h);  CTH.l(h) = CTHO(h);  SH.l(h) = SHO(h);
+ 826     YG.l = YGO;  SG.l = SGO;  IT.l = ITO;  LEON.l = 0;
+ 827   
+ 828  *  --- bornes : eviter les divisions par zero et les puissances de zero
+ 829     XS.lo(j) = 1e-6;  VA.lo(j) = 1e-6;  CI.lo(j) = 1e-6;  PP.lo(j) = 1e-4;  PVA.lo(j) = 1e-4;  PCI.lo(j) = 1e-4;
+ 830     XSC.lo(i) = 1e-6;  DS.lo(i) = 1e-6;  Q.lo(i) = 1e-6;  EX.lo(i)$iex(i) = 1e-6;  IM.lo(i)$iim(i) = 1e-6;
+ 831     P.lo(i) = 1e-4;  PL.lo(i) = 1e-4;  PQ.lo(i) = 1e-4;  PC.lo(i) = 1e-4;  PE.lo(i)$iex(i) = 1e-4;  PM.lo(i)$iim(i) = 1e-4;
+ 832     WF.lo(f,j)$FDO(f,j) = 1e-4;  PIXCON.lo = 1e-4;
+ 833  *  --- cellules vides de la MCS : la variable correspondante est fixee a zero
+ 834     EX.fx(i)$(not iex(i)) = 0;  IM.fx(i)$(not iim(i)) = 0;  PE.fx(i)$(not iex(i)) = 1;  PM.fx(i)$(not iim(i)) = 1;
+ 835     INV.fx(i)$(not INVO(i)) = 0;  C.fx(i,h)$(not CO(i,h)) = 0;  DI.fx(i,j)$(not aij(i,j)) = 0;
+ 836     FD.fx(f,j)$(not FDO(f,j)) = 0;  WF.fx(f,j)$(not FDO(f,j)) = 1;
+ 837   
+ 838  *  --- 7b. LE BOUCLAGE : ce que l on fixe pour que le systeme soit carre
+ 839  *     facteurs specifiques : quantite fixee dans chaque branche (la terre specifique recoit le choc)
+ 840     FD.lo(f,j)$FDO(f,j) = 1e-6;  FD.up(f,j)$FDO(f,j) = +inf;  FD.l(f,j) = FDO(f,j);
+ 841     FD.fx(f,j)$(fspe(f) and FDO(f,j)) = FDO(f,j)*(tsm(j)$sameas(f,'TSP') + 1$(not sameas(f,'TSP')));
+ 842     W.lo(f) = 1e-4;  W.up(f) = +inf;  W.fx(f)$fspe(f) = 1;
+ 843  *     facteurs mobiles : offre fixe (plein emploi), sauf variante avec sous-emploi
+ 844     LS.fx(f) = LSO(f);
+ 845     if(fChoS, LS.lo('LNQ') = 0.5*LSO('LNQ');  LS.up('LNQ') = 2*LSO('LNQ'); );
+ 846  *     numeraire : le taux de change nominal ; epargne etrangere fixe en devises
+ 847     E.fx = 1;  SF.fx = SFO;
+ 848     SG.lo = -inf;  SG.up = +inf;
+ 849   
+ 850     if(sameas(sim,'HOM'),
+ 851        E.fx = 1.4;  solve megc using cns;        // on approche par etapes
+ 852        E.fx = 2;
+ 853     );
+ 854     solve megc using cns;
+ 855   
+ 856  *  --- conservation des niveaux
+ 857     nXS(sim,j) = XS.l(j);  nVA(sim,j) = VA.l(j);  nPP(sim,j) = PP.l(j);  nPVA(sim,j) = PVA.l(j);
+ 858     nFD(sim,f,j) = FD.l(f,j);  nWF(sim,f,j)$FDO(f,j) = WF.l(f,j);  nW(sim,f) = W.l(f);  nLS(sim,f) = LS.l(f);
+ 859     nXSC(sim,i) = XSC.l(i);  nEX(sim,i) = EX.l(i);  nDS(sim,i) = DS.l(i);  nIM(sim,i) = IM.l(i);  nQ(sim,i) = Q.l(i);
+ 860     nP(sim,i) = P.l(i);  nPL(sim,i) = PL.l(i);  nPE(sim,i)$iex(i) = PE.l(i);  nPM(sim,i)$iim(i) = PM.l(i);  nPQ(sim,i) = PQ.l(i);  nPC(sim,i) = PC.l(i);
+ 861     nC(sim,i,h) = C.l(i,h);  nINV(sim,i) = INV.l(i);  nDI(sim,i,j) = DI.l(i,j);
+ 862     nYF(sim,f) = YF.l(f);  nYH(sim,h) = YH.l(h);  nCTH(sim,h) = CTH.l(h);  nSH(sim,h) = SH.l(h);
+ 863     nScal(sim,'YG') = YG.l;  nScal(sim,'SG') = SG.l;  nScal(sim,'IT') = IT.l;  nScal(sim,'PIXCON') = PIXCON.l;
+ 864     nScal(sim,'E') = E.l;  nScal(sim,'LEON') = LEON.l;  nScal(sim,'STATUT') = megc.modelStat;  nScal(sim,'INFAISABILITE') = megc.sumInfes;
+ 865     nScal(sim,'EQUATIONS') = megc.numEqu;  nScal(sim,'VARIABLES') = megc.numVar;
+ 866     nScal(sim,'DROITS') = sum(i$iim(i), tm(i)*E.l*PWM(i)*IM.l(i));
+ 867     nScal(sim,'TAXES') = sum(i, tx(i)*PQ.l(i)*Q.l(i));
+ 868     nScal(sim,'IMPOTS') = sum(h, td(h)*YH.l(h));
+ 869   
+ 870  *  --- mesures en volume (aux prix de reference) et bien-etre
+ 871     absS = sum(i, PCO(i)*(sum(h, C.l(i,h)) + CG(i) + INV.l(i)));
+ 872     gdpS = absS + sum(i, EX.l(i) - PWMO(i)*IM.l(i));
+ 873     nMac(sim,'ABS')  = absS - sum(i, PCO(i)*(sum(h, CO(i,h)) + CGO(i) + INVO(i)));
+ 874     nMac(sim,'PIB')  = gdpS - GDPO;
+ 875     nEV(sim,h) = (CTH.l(h) - sum(i$CO(i,h), PC.l(i)*gam(i,h)))*prod(i$CO(i,h), (PCO(i)/PC.l(i))**bet(i,h))
+ 876                  - (CTHO(h) - sum(i$CO(i,h), PCO(i)*gam(i,h)));
+ 877     nMac(sim,'VE')   = sum(h, nEV(sim,h));
+ 878     nMac(sim,'CONS') = sum((i,h), PCO(i)*(C.l(i,h) - CO(i,h)));
+ 879     nMac(sim,'INVR') = sum(i, PCO(i)*(INV.l(i) - INVO(i)));
+ 880     nMac(sim,'EXPR') = sum(i, EX.l(i) - EXO(i));
+ 881     nMac(sim,'IMPR') = sum(i, PWMO(i)*(IM.l(i) - IMO(i)));
+ 882     nMac(sim,'IPC')  = 100*(PIXCON.l - 1);
+ 883     nMac(sim,'WLNQ') = 100*(W.l('LNQ')/PIXCON.l - 1);
+ 884     nMac(sim,'WLQ')  = 100*(W.l('LQ')/PIXCON.l - 1);
+ 885     nMac(sim,'RTER') = 100*(W.l('TER')/PIXCON.l - 1);
+ 886     nMac(sim,'EMP')  = 100*(LS.l('LNQ')/LSO('LNQ') - 1);
+ 887     nMac(sim,'SGOV') = SG.l - SGO;
+ 888     nMac(sim,'PIBAG') = sum(agr, VA.l(agr) - VAO(agr));
+ 889  );
+ 890   
+ 891  * ============================================================================
+ 892  * ETAPE 9. LES CONTROLES
+ 893  * ============================================================================
+ 894  Scalars
+ 895     ctlRef  'reference : ecart maximal entre la solution et la MCS'
+ 896     ctlWal  'loi de Walras : excedent maximal'
+ 897     ctlHomQ 'homogeneite : ecart maximal des quantites'
+ 898     ctlHomP 'homogeneite : ecart maximal des prix (apres division par 2)'
+ 899     ctlStat 'nombre de simulations resolues' ;
+ 900  ctlRef  = smax(j, abs(nXS('REF',j) - XSO(j))) + smax((i,h), abs(nC('REF',i,h) - CO(i,h))) + smax(i, abs(nPC('REF',i) - PCO(i)))
+ 901            + smax(i, abs(nIM('REF',i) - IMO(i))) + smax(h, abs(nYH('REF',h) - YHO(h))) + abs(nScal('REF','SG') - SGO);
+ 902  ctlWal  = smax(sim, abs(nScal(sim,'LEON')));
+ 903  ctlHomQ = smax(j, abs(nXS('HOM',j)/XSO(j) - 1)) + smax((i,h)$CO(i,h), abs(nC('HOM',i,h)/CO(i,h) - 1));
+ 904  ctlHomP = abs(nScal('HOM','PIXCON')/2 - 1) + smax(i, abs(nPC('HOM',i)/PCO(i)/2 - 1)) + abs(nW('HOM','LNQ')/2 - 1);
+ 905  ctlStat = sum(sim$(nScal(sim,'STATUT') = 15 or nScal(sim,'STATUT') = 16), 1);
+ 906  display ctlRef, ctlWal, ctlHomQ, ctlHomP, ctlStat;
+ 907  abort$(ctlRef > 1e-6)            'le modele ne reproduit pas la MCS';
+ 908  abort$(ctlWal > 1e-6)            'la loi de Walras n est pas verifiee';
+ 909  abort$(ctlHomQ + ctlHomP > 1e-6) 'le modele n est pas homogene';
+ 910  abort$(ctlStat < card(sim))      'certaines resolutions ont echoue';
+ 911   
+ 912  * ============================================================================
+ 913  * ETAPE 10. DE L AVANTAGE ANNUEL AU TAUX DE RENTABILITE ECONOMIQUE
+ 914  * ============================================================================
+ 915  Scalar tau 'taux d actualisation' / 0.06 / ;
+ 916  Set sb(sim) 'simulations soumises a l analyse couts-avantages' / P1, BF, P1CHO / ;
+ 917  Parameters
+ 918     GB(sim)    'avantage annuel de croisiere = absorption reelle (millions de FCFA)'
+ 919     CF(sim,y)  'flux net de l annee (millions de FCFA)'
+ 920     NPV(sim)   'valeur actuelle nette a 6 % (millions de FCFA)'
+ 921     TRE(sim)   'taux de rentabilite economique (%)'
+ 922     lo, hi, mid, fmid ;
+ 923  GB(sb)   = 1000*nMac(sb,'ABS');
+ 924  CF(sb,y) = sum(sc$simsc(sb,sc), GB(sb)*effP(sc,y) - cstP(sc,y));
+ 925  NPV(sb)  = sum(y, CF(sb,y)/power(1 + tau, ord(y)));
+ 926  loop(sb,
+ 927     lo = -0.90;  hi = 1.00;
+ 928     loop(itr,
+ 929        mid  = (lo + hi)/2;
+ 930        fmid = sum(y, CF(sb,y)/power(1 + mid, ord(y)));
+ 931        if(fmid > 0, lo = mid; else hi = mid; );
+ 932     );
+ 933     TRE(sb) = 100*mid;
+ 934  );
+ 935   
+ 936  option nMac:3:1:1, nEV:3:1:1, CF:0:1:1;
+ 937  display nMac, nEV, GB, NPV, TRE;
+ 938   
+ 939  execute_unload 'megc_didactique.gdx';
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 09:33:40 Page 2
+MEGC didactique du Togo : de la matrice de comptabilite sociale aux simulations
+Include File Summary
+
+
+   SEQ   GLOBAL TYPE      PARENT   LOCAL  INCLVL  FILENAME
+
+     1        1 INPUT          0       0       0  D:\GAMS\Projets\MEGC_didacticiel\megc_didactique.gms
+     2       71 INCLUDE        1      71       1  D:\GAMS\Projets\MEGC_didacticiel\mcs_togo.inc
+     3      614 INCLUDE        1     416       1  D:\GAMS\Projets\MEGC_didacticiel\chocs_promat.inc
+
+
+COMPILATION TIME     =        0.016 SECONDS      3 MB  55.2.0 1e514efe WEX-WEI
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 09:33:40 Page 3
+MEGC didactique du Togo : de la matrice de comptabilite sociale aux simulations
+E x e c u t i o n
+
+
+----    289 PARAMETER totLig  total de la ligne  = recettes du compte
+
+aVIV   780.0000,    aRIZP   27.1369,    aRIZI    2.8430,    aMARP   33.8709,    aMARI    1.5450,    aREN   190.0000,    aELV   477.9879,    aIAA   955.7143,    aIND  2025.6700,    aSER  3159.2323,    aADM   932.0833,    VIV    804.3999,    RIZ     69.6429,    LEG     40.3828,    REN    192.5585,    ELV    518.5852,    IAA   1184.5346,    IND   3732.6732,    SER   3557.5991,    ADM    932.0833,    LNQ   1417.3919,    LQ    1210.8541,    CAP   1885.6200,    TER    387.2400,    TSP     17.9380,    RUP    624.2163,    RUN   1376.1930,    URP    198.7310,    URN   3185.5038,    GOV    704.7230,    TD     192.4580,    TX     277.0611,    TM     197.2039,    SI    1321.2680,    ROW   1972.1110
+
+
+----    289 PARAMETER PIBprod              =    5393.3090  PIB, optique production : valeur ajoutee + impots sur les produits
+            PARAMETER PIBdep               =    5393.3090  PIB, optique depense : C + G + I + X - M
+            PARAMETER PIBrev               =    5393.3090  PIB, optique revenu : revenus des facteurs + impots sur les produits
+
+----    389 PARAMETER XSO  production de la branche
+
+aVIV   780.0000,    aRIZP   27.1369,    aRIZI    2.8430,    aMARP   33.8709,    aMARI    1.5450,    aREN   190.0000,    aELV   477.9879,    aIAA   955.7143,    aIND  2025.6700,    aSER  3159.2323,    aADM   932.0833
+
+
+----    389 PARAMETER VAO  valeur ajoutee
+
+aVIV   624.0000,    aRIZP   16.3421,    aRIZI    1.6765,    aMARP   29.8064,    aMARI    1.2354,    aREN   136.8000,    aELV   334.5915,    aIAA   334.5000,    aIND   810.2680,    aSER  1958.7240,    aADM   671.1000
+
+
+----    389 PARAMETER v  valeur ajoutee par unite produite
+
+aVIV  0.8000,    aRIZP 0.6022,    aRIZI 0.5897,    aMARP 0.8800,    aMARI 0.7996,    aREN  0.7200,    aELV  0.7000,    aIAA  0.3500,    aIND  0.4000,    aSER  0.6200,    aADM  0.7200
+
+
+----    389 PARAMETER io  consommation intermediaire par unite produite
+
+aVIV  0.1951,    aRIZP 0.3843,    aRIZI 0.3950,    aMARP 0.1156,    aMARI 0.1926,    aREN  0.2696,    aELV  0.2926,    aIAA  0.6341,    aIND  0.5783,    aSER  0.3689,    aADM  0.2704
+
+
+----    389 PARAMETER tm  taux de droit de douane
+
+VIV 0.0500,    RIZ 0.1300,    LEG 0.2000,    REN 0.0500,    ELV 0.1500,    IAA 0.2000,    IND 0.1139
+
+
+----    389 PARAMETER tx  taux de taxe sur les produits
+
+VIV 0.0043,    LEG 0.0043,    REN 0.0086,    ELV 0.0043,    IAA 0.0599,    IND 0.0556,    SER 0.0154
+
+
+----    389 PARAMETER td  taux d impot direct
+
+RUP 0.0018,    RUN 0.0135,    URP 0.0045,    URN 0.0540
+
+
+----    389 PARAMETER psh  propension a epargner le revenu disponible
+
+RUP 0.0546,    RUN 0.1821,    URP 0.0728,    URN 0.2913
+
+
+----    389 PARAMETER mu  part du produit i dans la depense d investissement
+
+ELV 0.0123,    IND 0.8476,    SER 0.1400
+
+
+----    389 PARAMETER lam  part du revenu du facteur f recue par le menage h
+
+            LNQ          LQ         CAP         TER         TSP
+
+RUP      0.2200      0.0100      0.0300      0.4200      0.4500
+RUN      0.3300      0.1300      0.2200      0.5300      0.5000
+URP      0.0850      0.0200      0.0100                  0.0100
+URN      0.3650      0.8400      0.7400      0.0500      0.0400
+
+
+----    389 PARAMETER GDPO                 =    5393.3090  PIB aux prix du marche
+
+----    453 PARAMETER dlt  CES de la valeur ajoutee : parametre de part du facteur
+
+           aVIV       aRIZP       aRIZI       aMARP       aMARI        aREN        aELV        aIAA        aIND        aSER        aADM
+
+LNQ      0.2955      0.9714      0.7495      0.5096      0.0288      0.2169      0.5828      0.2814      0.2254      0.2736      0.0665
+LQ                                                                                           0.1183      0.1706      0.2628      0.8670
+CAP      0.0654                              0.0241                  0.0542      0.4172      0.6003      0.6040      0.4636      0.0665
+TER      0.6391                                                      0.7289
+TSP                  0.0286      0.2505      0.4663      0.9712
+
+
+----    453 PARAMETER AA  CES de la valeur ajoutee : parametre d echelle (productivite)
+
+aVIV  2.5562,    aRIZP 1.4113,    aRIZI 1.9174,    aMARP 2.4085,    aMARI 1.5130,    aREN  2.4096,    aELV  1.9834,    aIAA  2.5802,    aIND  2.6446,    aSER  2.9035,    aADM  1.9690
+
+
+----    453 PARAMETER bm  Armington : parametre de part des importations
+
+VIV 0.0587,    RIZ 0.5269,    LEG 0.2570,    REN 0.2132,    ELV 0.1579,    IAA 0.3037,    IND 0.5274,    SER 0.0721
+
+
+----    453 PARAMETER BMM  Armington : parametre d echelle
+
+VIV 1.1888,    RIZ 1.9925,    LEG 1.6357,    REN 1.4586,    ELV 1.4326,    IAA 1.7328,    IND 1.9964,    SER 1.3629
+
+
+----    453 PARAMETER bx  CET : parametre de part des exportations
+
+VIV 0.9619,    LEG 0.9032,    REN 0.4183,    ELV 0.9540,    IAA 0.7674,    IND 0.5871,    SER 0.7688
+
+
+----    453 PARAMETER BXX  CET : parametre d echelle
+
+VIV 7.1257,    LEG 4.1165,    REN 2.0807,    ELV 6.3744,    IAA 2.7227,    IND 2.0619,    SER 2.5594
+
+
+----    453 PARAMETER bet  LES : part marginale du budget
+
+            RUP         RUN         URP         URN
+
+VIV      0.1117      0.0780      0.0551      0.0273
+RIZ      0.0030      0.0025      0.0069      0.0033
+LEG      0.0044      0.0034      0.0057      0.0032
+REN      0.0025      0.0023      0.0014      0.0014
+ELV      0.1214      0.1056      0.0937      0.0583
+IAA      0.2492      0.2261      0.2535      0.1728
+IND      0.1391      0.1508      0.1319      0.1666
+SER      0.3167      0.3627      0.3885      0.4883
+ADM      0.0521      0.0685      0.0632      0.0787
+
+
+----    453 PARAMETER gam  LES : consommation minimale (volume)
+
+            RUP         RUN         URP         URN
+
+VIV    147.4405    193.9983     23.3468    124.6100
+RIZ      9.4427     15.1230      3.0136     15.7628
+LEG      6.5771      9.6264      1.6239      9.5078
+REN      1.3821      2.3637      0.2743      2.6344
+ELV     43.4383     73.7585     11.9986     83.2350
+IAA     95.1613    160.4894     34.8296    254.6789
+IND     44.7218     87.5392     15.1584    177.2109
+SER     94.9112    192.3166     41.4507    498.5218
+ADM     17.6701     39.3170      7.2445     81.5445
+
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 09:33:40 Page 4
+MEGC didactique du Togo : de la matrice de comptabilite sociale aux simulations
+Range Statistics    SOLVE megc Using CNS From line 854
+
+
+RANGE STATISTICS (ABSOLUTE NON-ZERO FINITE VALUES)
+
+RHS       [min, max] : [ 7.017E-01, 1.417E+03] - Zero values observed as well
+Bound     [min, max] : [ 1.000E-06, 1.000E-04] - Zero values observed as well
+Matrix    [min, max] : [ 1.425E-03, 3.159E+03]
+
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 09:33:40 Page 5
+MEGC didactique du Togo : de la matrice de comptabilite sociale aux simulations
+Model Statistics    SOLVE megc Using CNS From line 854
+
+
+LOOPS                                  sim   REF
+
+
+MODEL STATISTICS
+
+BLOCKS OF EQUATIONS          35     SINGLE EQUATIONS          317
+BLOCKS OF VARIABLES          34     SINGLE VARIABLES          317
+NON ZERO ELEMENTS         1,492     NON LINEAR N-Z            630
+CODE LENGTH               1,558     CONSTANT POOL             187
+SINGLE =E|X= EQUS           317     SINGLE UNFIXED VARS       317
+
+
+GENERATION TIME      =        0.000 SECONDS      4 MB  55.2.0 1e514efe WEX-WEI
+               L O O P S                sim REF
+
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 09:33:40 Page 6
+MEGC didactique du Togo : de la matrice de comptabilite sociale aux simulations
+Solution Report     SOLVE megc Using CNS From line 854
+
+
+               S O L V E      S U M M A R Y
+
+     MODEL   megc                
+     TYPE    CNS                 
+     SOLVER  CONOPT4             FROM LINE  854
+
+**** SOLVER STATUS     1 Normal Completion
+**** MODEL STATUS      16 Solved
+
+ RESOURCE USAGE, LIMIT          0.204 10000000000.000
+ ITERATION COUNT, LIMIT         1    2147483647
+ EVALUATION ERRORS              0             0
+--- *** This solver runs with a demo license. No commercial use.
+ 
+ 
+    C O N O P T   version 4.39.4
+    Copyright (C) GAMS Software GmbH
+                  GAMS Development Corporation
+ 
+    Will use up to 4 threads.
+ 
+ 
+    The user model has 317 constraints and 317 variables
+    with 1492 Jacobian elements, 630 of which are nonlinear.
+ 
+    The pre-triangular part of the model has 15 constraints and variables.
+    The post-triangular part of the model has 1 constraints and variables.
+ 
+    Preprocessed model has 301 constraints and 301 variables
+    with 1431 Jacobian elements, 600 of which are nonlinear.
+ 
+ ** Feasible solution to a square system.
+ 
+ 
+ CONOPT time Total                            0.082 seconds
+   of which: Function evaluations             0.000 =  0.0%
+             1st Derivative evaluations       0.000 =  0.0%
+ 
+
+
+**** REPORT SUMMARY :        0 INFEASIBLE
+                             0  DEPENDENT
+                             0     ERRORS
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 09:33:40 Page 7
+MEGC didactique du Togo : de la matrice de comptabilite sociale aux simulations
+Range Statistics    SOLVE megc Using CNS From line 851
+
+
+RANGE STATISTICS (ABSOLUTE NON-ZERO FINITE VALUES)
+
+RHS       [min, max] : [ 7.017E-01, 1.417E+03] - Zero values observed as well
+Bound     [min, max] : [ 1.000E-06, 1.000E-04] - Zero values observed as well
+Matrix    [min, max] : [ 1.425E-03, 3.159E+03]
+
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 09:33:40 Page 8
+MEGC didactique du Togo : de la matrice de comptabilite sociale aux simulations
+Model Statistics    SOLVE megc Using CNS From line 851
+
+
+LOOPS                                  sim   HOM
+
+
+MODEL STATISTICS
+
+BLOCKS OF EQUATIONS          35     SINGLE EQUATIONS          317
+BLOCKS OF VARIABLES          34     SINGLE VARIABLES          317
+NON ZERO ELEMENTS         1,492     NON LINEAR N-Z            630
+CODE LENGTH               1,558     CONSTANT POOL             187
+SINGLE =E|X= EQUS           317     SINGLE UNFIXED VARS       317
+
+
+GENERATION TIME      =        0.000 SECONDS      4 MB  55.2.0 1e514efe WEX-WEI
+               L O O P S                sim HOM
+
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 09:33:40 Page 9
+MEGC didactique du Togo : de la matrice de comptabilite sociale aux simulations
+Solution Report     SOLVE megc Using CNS From line 851
+
+
+               S O L V E      S U M M A R Y
+
+     MODEL   megc                
+     TYPE    CNS                 
+     SOLVER  CONOPT4             FROM LINE  851
+
+**** SOLVER STATUS     1 Normal Completion
+**** MODEL STATUS      16 Solved
+
+ RESOURCE USAGE, LIMIT          0.016 10000000000.000
+ ITERATION COUNT, LIMIT         2    2147483647
+ EVALUATION ERRORS              0             0
+--- *** This solver runs with a demo license. No commercial use.
+ 
+ 
+    C O N O P T   version 4.39.4
+    Copyright (C) GAMS Software GmbH
+                  GAMS Development Corporation
+ 
+    Will use up to 4 threads.
+ 
+ 
+    The user model has 317 constraints and 317 variables
+    with 1492 Jacobian elements, 630 of which are nonlinear.
+ 
+    The pre-triangular part of the model has 15 constraints and variables.
+    The post-triangular part of the model has 1 constraints and variables.
+ 
+    Preprocessed model has 301 constraints and 301 variables
+    with 1431 Jacobian elements, 600 of which are nonlinear.
+ 
+ ** Feasible solution to a square system.
+ 
+ 
+ CONOPT time Total                            0.003 seconds
+   of which: Function evaluations             0.001 = 33.3%
+             1st Derivative evaluations       0.000 =  0.0%
+ 
+
+
+**** REPORT SUMMARY :        0 INFEASIBLE
+                             0  DEPENDENT
+                             0     ERRORS
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 09:33:40 Page 10
+MEGC didactique du Togo : de la matrice de comptabilite sociale aux simulations
+Range Statistics    SOLVE megc Using CNS From line 854
+
+
+RANGE STATISTICS (ABSOLUTE NON-ZERO FINITE VALUES)
+
+RHS       [min, max] : [ 7.017E-01, 1.417E+03] - Zero values observed as well
+Bound     [min, max] : [ 1.000E-06, 1.000E-04] - Zero values observed as well
+Matrix    [min, max] : [ 1.425E-03, 3.159E+03]
+
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 09:33:40 Page 11
+MEGC didactique du Togo : de la matrice de comptabilite sociale aux simulations
+Model Statistics    SOLVE megc Using CNS From line 854
+
+
+LOOPS                                  sim   HOM
+
+
+MODEL STATISTICS
+
+BLOCKS OF EQUATIONS          35     SINGLE EQUATIONS          317
+BLOCKS OF VARIABLES          34     SINGLE VARIABLES          317
+NON ZERO ELEMENTS         1,492     NON LINEAR N-Z            630
+CODE LENGTH               1,558     CONSTANT POOL             187
+SINGLE =E|X= EQUS           317     SINGLE UNFIXED VARS       317
+
+
+GENERATION TIME      =        0.015 SECONDS      4 MB  55.2.0 1e514efe WEX-WEI
+               L O O P S                sim HOM
+
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 09:33:40 Page 12
+MEGC didactique du Togo : de la matrice de comptabilite sociale aux simulations
+Solution Report     SOLVE megc Using CNS From line 854
+
+
+               S O L V E      S U M M A R Y
+
+     MODEL   megc                
+     TYPE    CNS                 
+     SOLVER  CONOPT4             FROM LINE  854
+
+**** SOLVER STATUS     1 Normal Completion
+**** MODEL STATUS      16 Solved
+
+ RESOURCE USAGE, LIMIT          0.016 10000000000.000
+ ITERATION COUNT, LIMIT         3    2147483647
+ EVALUATION ERRORS              0             0
+--- *** This solver runs with a demo license. No commercial use.
+ 
+ 
+    C O N O P T   version 4.39.4
+    Copyright (C) GAMS Software GmbH
+                  GAMS Development Corporation
+ 
+    Will use up to 4 threads.
+ 
+ 
+    The user model has 317 constraints and 317 variables
+    with 1492 Jacobian elements, 630 of which are nonlinear.
+ 
+    The pre-triangular part of the model has 15 constraints and variables.
+    The post-triangular part of the model has 1 constraints and variables.
+ 
+    Preprocessed model has 301 constraints and 301 variables
+    with 1431 Jacobian elements, 600 of which are nonlinear.
+ 
+ ** Feasible solution to a square system.
+ 
+ 
+ CONOPT time Total                            0.016 seconds
+   of which: Function evaluations             0.000 =  0.0%
+             1st Derivative evaluations       0.000 =  0.0%
+ 
+
+
+**** REPORT SUMMARY :        0 INFEASIBLE
+                             0  DEPENDENT
+                             0     ERRORS
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 09:33:40 Page 13
+MEGC didactique du Togo : de la matrice de comptabilite sociale aux simulations
+Range Statistics    SOLVE megc Using CNS From line 854
+
+
+RANGE STATISTICS (ABSOLUTE NON-ZERO FINITE VALUES)
+
+RHS       [min, max] : [ 7.017E-01, 1.417E+03] - Zero values observed as well
+Bound     [min, max] : [ 1.000E-06, 1.000E-04] - Zero values observed as well
+Matrix    [min, max] : [ 1.425E-03, 3.159E+03]
+
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 09:33:40 Page 14
+MEGC didactique du Togo : de la matrice de comptabilite sociale aux simulations
+Model Statistics    SOLVE megc Using CNS From line 854
+
+
+LOOPS                                  sim   EX1
+
+
+MODEL STATISTICS
+
+BLOCKS OF EQUATIONS          35     SINGLE EQUATIONS          317
+BLOCKS OF VARIABLES          34     SINGLE VARIABLES          317
+NON ZERO ELEMENTS         1,491     NON LINEAR N-Z            630
+CODE LENGTH               1,558     CONSTANT POOL             187
+SINGLE =E|X= EQUS           317     SINGLE UNFIXED VARS       317
+
+
+GENERATION TIME      =        0.000 SECONDS      4 MB  55.2.0 1e514efe WEX-WEI
+               L O O P S                sim EX1
+
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 09:33:40 Page 15
+MEGC didactique du Togo : de la matrice de comptabilite sociale aux simulations
+Solution Report     SOLVE megc Using CNS From line 854
+
+
+               S O L V E      S U M M A R Y
+
+     MODEL   megc                
+     TYPE    CNS                 
+     SOLVER  CONOPT4             FROM LINE  854
+
+**** SOLVER STATUS     1 Normal Completion
+**** MODEL STATUS      16 Solved
+
+ RESOURCE USAGE, LIMIT          0.000 10000000000.000
+ ITERATION COUNT, LIMIT         1    2147483647
+ EVALUATION ERRORS              0             0
+--- *** This solver runs with a demo license. No commercial use.
+ 
+ 
+    C O N O P T   version 4.39.4
+    Copyright (C) GAMS Software GmbH
+                  GAMS Development Corporation
+ 
+    Will use up to 4 threads.
+ 
+ 
+    The user model has 317 constraints and 317 variables
+    with 1491 Jacobian elements, 630 of which are nonlinear.
+ 
+    The pre-triangular part of the model has 15 constraints and variables.
+    The post-triangular part of the model has 1 constraints and variables.
+ 
+    Preprocessed model has 301 constraints and 301 variables
+    with 1430 Jacobian elements, 600 of which are nonlinear.
+ 
+ ** Feasible solution to a square system.
+ 
+ 
+ CONOPT time Total                            0.000 seconds
+   of which: Function evaluations             0.000 =  0.0%
+             1st Derivative evaluations       0.000 =  0.0%
+ 
+
+
+**** REPORT SUMMARY :        0 INFEASIBLE
+                             0  DEPENDENT
+                             0     ERRORS
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 09:33:40 Page 16
+MEGC didactique du Togo : de la matrice de comptabilite sociale aux simulations
+Range Statistics    SOLVE megc Using CNS From line 854
+
+
+RANGE STATISTICS (ABSOLUTE NON-ZERO FINITE VALUES)
+
+RHS       [min, max] : [ 7.017E-01, 1.417E+03] - Zero values observed as well
+Bound     [min, max] : [ 1.000E-06, 1.000E-04] - Zero values observed as well
+Matrix    [min, max] : [ 1.425E-03, 3.159E+03]
+
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 09:33:40 Page 17
+MEGC didactique du Togo : de la matrice de comptabilite sociale aux simulations
+Model Statistics    SOLVE megc Using CNS From line 854
+
+
+LOOPS                                  sim   EX2
+
+
+MODEL STATISTICS
+
+BLOCKS OF EQUATIONS          35     SINGLE EQUATIONS          317
+BLOCKS OF VARIABLES          34     SINGLE VARIABLES          317
+NON ZERO ELEMENTS         1,492     NON LINEAR N-Z            630
+CODE LENGTH               1,558     CONSTANT POOL             187
+SINGLE =E|X= EQUS           317     SINGLE UNFIXED VARS       317
+
+
+GENERATION TIME      =        0.000 SECONDS      4 MB  55.2.0 1e514efe WEX-WEI
+               L O O P S                sim EX2
+
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 09:33:40 Page 18
+MEGC didactique du Togo : de la matrice de comptabilite sociale aux simulations
+Solution Report     SOLVE megc Using CNS From line 854
+
+
+               S O L V E      S U M M A R Y
+
+     MODEL   megc                
+     TYPE    CNS                 
+     SOLVER  CONOPT4             FROM LINE  854
+
+**** SOLVER STATUS     1 Normal Completion
+**** MODEL STATUS      16 Solved
+
+ RESOURCE USAGE, LIMIT          0.032 10000000000.000
+ ITERATION COUNT, LIMIT         2    2147483647
+ EVALUATION ERRORS              0             0
+--- *** This solver runs with a demo license. No commercial use.
+ 
+ 
+    C O N O P T   version 4.39.4
+    Copyright (C) GAMS Software GmbH
+                  GAMS Development Corporation
+ 
+    Will use up to 4 threads.
+ 
+ 
+    The user model has 317 constraints and 317 variables
+    with 1492 Jacobian elements, 630 of which are nonlinear.
+ 
+    The pre-triangular part of the model has 15 constraints and variables.
+    The post-triangular part of the model has 1 constraints and variables.
+ 
+    Preprocessed model has 301 constraints and 301 variables
+    with 1431 Jacobian elements, 600 of which are nonlinear.
+ 
+ ** Feasible solution to a square system.
+ 
+ 
+ CONOPT time Total                            0.013 seconds
+   of which: Function evaluations             0.002 = 15.4%
+             1st Derivative evaluations       0.000 =  0.0%
+ 
+
+
+**** REPORT SUMMARY :        0 INFEASIBLE
+                             0  DEPENDENT
+                             0     ERRORS
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 09:33:40 Page 19
+MEGC didactique du Togo : de la matrice de comptabilite sociale aux simulations
+Range Statistics    SOLVE megc Using CNS From line 854
+
+
+RANGE STATISTICS (ABSOLUTE NON-ZERO FINITE VALUES)
+
+RHS       [min, max] : [ 7.017E-01, 1.417E+03] - Zero values observed as well
+Bound     [min, max] : [ 1.000E-06, 1.000E-04] - Zero values observed as well
+Matrix    [min, max] : [ 1.425E-03, 3.159E+03]
+
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 09:33:40 Page 20
+MEGC didactique du Togo : de la matrice de comptabilite sociale aux simulations
+Model Statistics    SOLVE megc Using CNS From line 854
+
+
+LOOPS                                  sim   EX3
+
+
+MODEL STATISTICS
+
+BLOCKS OF EQUATIONS          35     SINGLE EQUATIONS          317
+BLOCKS OF VARIABLES          34     SINGLE VARIABLES          317
+NON ZERO ELEMENTS         1,492     NON LINEAR N-Z            630
+CODE LENGTH               1,558     CONSTANT POOL             187
+SINGLE =E|X= EQUS           317     SINGLE UNFIXED VARS       317
+
+
+GENERATION TIME      =        0.000 SECONDS      4 MB  55.2.0 1e514efe WEX-WEI
+               L O O P S                sim EX3
+
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 09:33:40 Page 21
+MEGC didactique du Togo : de la matrice de comptabilite sociale aux simulations
+Solution Report     SOLVE megc Using CNS From line 854
+
+
+               S O L V E      S U M M A R Y
+
+     MODEL   megc                
+     TYPE    CNS                 
+     SOLVER  CONOPT4             FROM LINE  854
+
+**** SOLVER STATUS     1 Normal Completion
+**** MODEL STATUS      16 Solved
+
+ RESOURCE USAGE, LIMIT          0.000 10000000000.000
+ ITERATION COUNT, LIMIT         1    2147483647
+ EVALUATION ERRORS              0             0
+--- *** This solver runs with a demo license. No commercial use.
+ 
+ 
+    C O N O P T   version 4.39.4
+    Copyright (C) GAMS Software GmbH
+                  GAMS Development Corporation
+ 
+    Will use up to 4 threads.
+ 
+ 
+    The user model has 317 constraints and 317 variables
+    with 1492 Jacobian elements, 630 of which are nonlinear.
+ 
+    The pre-triangular part of the model has 15 constraints and variables.
+    The post-triangular part of the model has 1 constraints and variables.
+ 
+    Preprocessed model has 301 constraints and 301 variables
+    with 1431 Jacobian elements, 600 of which are nonlinear.
+ 
+ ** Feasible solution to a square system.
+ 
+ 
+ CONOPT time Total                            0.000 seconds
+   of which: Function evaluations             0.000 =  0.0%
+             1st Derivative evaluations       0.000 =  0.0%
+ 
+
+
+**** REPORT SUMMARY :        0 INFEASIBLE
+                             0  DEPENDENT
+                             0     ERRORS
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 09:33:40 Page 22
+MEGC didactique du Togo : de la matrice de comptabilite sociale aux simulations
+Range Statistics    SOLVE megc Using CNS From line 854
+
+
+RANGE STATISTICS (ABSOLUTE NON-ZERO FINITE VALUES)
+
+RHS       [min, max] : [ 1.000E+00, 1.417E+03] - Zero values observed as well
+Bound     [min, max] : [ 1.000E-06, 1.000E-04] - Zero values observed as well
+Matrix    [min, max] : [ 1.425E-03, 3.159E+03]
+
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 09:33:40 Page 23
+MEGC didactique du Togo : de la matrice de comptabilite sociale aux simulations
+Model Statistics    SOLVE megc Using CNS From line 854
+
+
+LOOPS                                  sim   P1
+
+
+MODEL STATISTICS
+
+BLOCKS OF EQUATIONS          35     SINGLE EQUATIONS          317
+BLOCKS OF VARIABLES          34     SINGLE VARIABLES          317
+NON ZERO ELEMENTS         1,492     NON LINEAR N-Z            630
+CODE LENGTH               1,558     CONSTANT POOL             187
+SINGLE =E|X= EQUS           317     SINGLE UNFIXED VARS       317
+
+
+GENERATION TIME      =        0.000 SECONDS      4 MB  55.2.0 1e514efe WEX-WEI
+               L O O P S                sim P1
+
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 09:33:40 Page 24
+MEGC didactique du Togo : de la matrice de comptabilite sociale aux simulations
+Solution Report     SOLVE megc Using CNS From line 854
+
+
+               S O L V E      S U M M A R Y
+
+     MODEL   megc                
+     TYPE    CNS                 
+     SOLVER  CONOPT4             FROM LINE  854
+
+**** SOLVER STATUS     1 Normal Completion
+**** MODEL STATUS      16 Solved
+
+ RESOURCE USAGE, LIMIT          0.000 10000000000.000
+ ITERATION COUNT, LIMIT         2    2147483647
+ EVALUATION ERRORS              0             0
+--- *** This solver runs with a demo license. No commercial use.
+ 
+ 
+    C O N O P T   version 4.39.4
+    Copyright (C) GAMS Software GmbH
+                  GAMS Development Corporation
+ 
+    Will use up to 4 threads.
+ 
+ 
+    The user model has 317 constraints and 317 variables
+    with 1492 Jacobian elements, 630 of which are nonlinear.
+ 
+    The pre-triangular part of the model has 15 constraints and variables.
+    The post-triangular part of the model has 1 constraints and variables.
+ 
+    Preprocessed model has 301 constraints and 301 variables
+    with 1431 Jacobian elements, 600 of which are nonlinear.
+ 
+ ** Feasible solution to a square system.
+ 
+ 
+ CONOPT time Total                            0.000 seconds
+   of which: Function evaluations             0.000 =  0.0%
+             1st Derivative evaluations       0.000 =  0.0%
+ 
+
+
+**** REPORT SUMMARY :        0 INFEASIBLE
+                             0  DEPENDENT
+                             0     ERRORS
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 09:33:40 Page 25
+MEGC didactique du Togo : de la matrice de comptabilite sociale aux simulations
+Range Statistics    SOLVE megc Using CNS From line 854
+
+
+RANGE STATISTICS (ABSOLUTE NON-ZERO FINITE VALUES)
+
+RHS       [min, max] : [ 1.000E+00, 1.417E+03] - Zero values observed as well
+Bound     [min, max] : [ 1.000E-06, 1.000E-04] - Zero values observed as well
+Matrix    [min, max] : [ 1.425E-03, 3.159E+03]
+
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 09:33:40 Page 26
+MEGC didactique du Togo : de la matrice de comptabilite sociale aux simulations
+Model Statistics    SOLVE megc Using CNS From line 854
+
+
+LOOPS                                  sim   BF
+
+
+MODEL STATISTICS
+
+BLOCKS OF EQUATIONS          35     SINGLE EQUATIONS          317
+BLOCKS OF VARIABLES          34     SINGLE VARIABLES          317
+NON ZERO ELEMENTS         1,492     NON LINEAR N-Z            630
+CODE LENGTH               1,558     CONSTANT POOL             187
+SINGLE =E|X= EQUS           317     SINGLE UNFIXED VARS       317
+
+
+GENERATION TIME      =        0.000 SECONDS      4 MB  55.2.0 1e514efe WEX-WEI
+               L O O P S                sim BF
+
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 09:33:40 Page 27
+MEGC didactique du Togo : de la matrice de comptabilite sociale aux simulations
+Solution Report     SOLVE megc Using CNS From line 854
+
+
+               S O L V E      S U M M A R Y
+
+     MODEL   megc                
+     TYPE    CNS                 
+     SOLVER  CONOPT4             FROM LINE  854
+
+**** SOLVER STATUS     1 Normal Completion
+**** MODEL STATUS      16 Solved
+
+ RESOURCE USAGE, LIMIT          0.016 10000000000.000
+ ITERATION COUNT, LIMIT         2    2147483647
+ EVALUATION ERRORS              0             0
+--- *** This solver runs with a demo license. No commercial use.
+ 
+ 
+    C O N O P T   version 4.39.4
+    Copyright (C) GAMS Software GmbH
+                  GAMS Development Corporation
+ 
+    Will use up to 4 threads.
+ 
+ 
+    The user model has 317 constraints and 317 variables
+    with 1492 Jacobian elements, 630 of which are nonlinear.
+ 
+    The pre-triangular part of the model has 15 constraints and variables.
+    The post-triangular part of the model has 1 constraints and variables.
+ 
+    Preprocessed model has 301 constraints and 301 variables
+    with 1431 Jacobian elements, 600 of which are nonlinear.
+ 
+ ** Feasible solution to a square system.
+ 
+ 
+ CONOPT time Total                            0.000 seconds
+   of which: Function evaluations             0.000 =  0.0%
+             1st Derivative evaluations       0.000 =  0.0%
+ 
+
+
+**** REPORT SUMMARY :        0 INFEASIBLE
+                             0  DEPENDENT
+                             0     ERRORS
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 09:33:40 Page 28
+MEGC didactique du Togo : de la matrice de comptabilite sociale aux simulations
+Range Statistics    SOLVE megc Using CNS From line 854
+
+
+RANGE STATISTICS (ABSOLUTE NON-ZERO FINITE VALUES)
+
+RHS       [min, max] : [ 1.000E+00, 1.211E+03] - Zero values observed as well
+Bound     [min, max] : [ 1.000E-06, 2.835E+03] - Zero values observed as well
+Matrix    [min, max] : [ 1.425E-03, 3.159E+03]
+
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 09:33:40 Page 29
+MEGC didactique du Togo : de la matrice de comptabilite sociale aux simulations
+Model Statistics    SOLVE megc Using CNS From line 854
+
+
+LOOPS                                  sim   P1CHO
+
+
+MODEL STATISTICS
+
+BLOCKS OF EQUATIONS          35     SINGLE EQUATIONS          318
+BLOCKS OF VARIABLES          34     SINGLE VARIABLES          318
+NON ZERO ELEMENTS         1,495     NON LINEAR N-Z            630
+CODE LENGTH               1,558     CONSTANT POOL             187
+SINGLE =E|X= EQUS           318     SINGLE UNFIXED VARS       318
+
+
+GENERATION TIME      =        0.015 SECONDS      4 MB  55.2.0 1e514efe WEX-WEI
+               L O O P S                sim P1CHO
+
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 09:33:40 Page 30
+MEGC didactique du Togo : de la matrice de comptabilite sociale aux simulations
+Solution Report     SOLVE megc Using CNS From line 854
+
+
+               S O L V E      S U M M A R Y
+
+     MODEL   megc                
+     TYPE    CNS                 
+     SOLVER  CONOPT4             FROM LINE  854
+
+**** SOLVER STATUS     1 Normal Completion
+**** MODEL STATUS      16 Solved
+
+ RESOURCE USAGE, LIMIT          0.016 10000000000.000
+ ITERATION COUNT, LIMIT         2    2147483647
+ EVALUATION ERRORS              0             0
+--- *** This solver runs with a demo license. No commercial use.
+ 
+ 
+    C O N O P T   version 4.39.4
+    Copyright (C) GAMS Software GmbH
+                  GAMS Development Corporation
+ 
+    Will use up to 4 threads.
+ 
+ 
+    The user model has 318 constraints and 318 variables
+    with 1495 Jacobian elements, 630 of which are nonlinear.
+ 
+    The pre-triangular part of the model has 15 constraints and variables.
+    The post-triangular part of the model has 2 constraints and variables.
+ 
+    Preprocessed model has 301 constraints and 301 variables
+    with 1422 Jacobian elements, 600 of which are nonlinear.
+ 
+ ** Feasible solution to a square system.
+ 
+ 
+ CONOPT time Total                            0.003 seconds
+   of which: Function evaluations             0.000 =  0.0%
+             1st Derivative evaluations       0.000 =  0.0%
+ 
+
+
+**** REPORT SUMMARY :        0 INFEASIBLE
+                             0  DEPENDENT
+                             0     ERRORS
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 09:33:40 Page 31
+MEGC didactique du Togo : de la matrice de comptabilite sociale aux simulations
+E x e c u t i o n
+
+
+----    906 PARAMETER ctlRef               =       0.0000  reference : ecart maximal entre la solution et la MCS
+            PARAMETER ctlWal               =  2.05109E-10  loi de Walras : excedent maximal
+            PARAMETER ctlHomQ              =  2.89607E-10  homogeneite : ecart maximal des quantites
+            PARAMETER ctlHomP              =  2.91438E-10  homogeneite : ecart maximal des prix (apres division par 2)
+            PARAMETER ctlStat              =       8.0000  nombre de simulations resolues
+
+----    937 PARAMETER nMac  indicateurs macroeconomiques (ecarts a la reference)
+
+              ABS         PIB          VE        CONS        INVR        EXPR        IMPR         IPC        WLNQ         WLQ        RTER         EMP        SGOV       PIBAG
+
+HOM   -4.97857E-9 -5.17775E-9 5.473758E-9 1.071773E-8 -1.56968E-8 -2.04490E-8 -2.02495E-8     100.000 3.64664E-10 2.282174E-9 -1.40401E-8                 -31.937 -1.23232E-8
+EX1        -0.139      -0.139       4.343       4.360      -4.500       1.086       1.086      -0.124       0.013       0.188       0.222                  -5.034      -1.422
+EX2        36.969       1.867      13.839      14.145      22.823       1.771      36.872       3.081      -0.234      -2.338      19.100                   3.611      17.386
+EX3        31.406      31.406      32.787      33.010      -1.605       8.685       8.685      -0.834       1.033       1.895      -5.202                  -1.868      22.834
+P1          3.034       3.034       3.217       3.256      -0.222      -0.043      -0.043      -0.078       0.045       0.177       0.113                  -0.272       2.078
+BF          4.193       4.193       4.352       4.412      -0.219      -0.203      -0.203      -0.093       0.047       0.230       0.164                  -0.369       2.898
+P1CHO       3.770       3.770       3.756       3.795      -0.025       0.202       0.202      -0.082                   0.196       0.132       0.048      -0.210       2.234
+
+
+----    937 PARAMETER nEV  variation equivalente (milliards de FCFA)
+
+              RUP         RUN         URP         URN
+
+HOM   -8.68408E-9 -3.73939E-9 1.901149E-9 1.599608E-8
+EX1         0.301       1.129       0.203       2.709
+EX2        17.552      13.506      -1.886     -15.332
+EX3         3.413       9.197       2.132      18.045
+P1          0.223       0.825       0.176       1.993
+BF          0.353       1.141       0.219       2.638
+P1CHO       0.284       0.970       0.188       2.314
+
+
+----    937 PARAMETER GB  avantage annuel de croisiere = absorption reelle (millions de FCFA)
+
+P1    3034.2273,    BF    4193.2856,    P1CHO 3770.2557
+
+
+----    937 PARAMETER NPV  valeur actuelle nette a 6 % (millions de FCFA)
+
+P1    -10679.6348,    BF      -714.6291,    P1CHO  -4913.2225
+
+
+----    937 PARAMETER TRE  taux de rentabilite economique (%)
+
+P1    -0.2298,    BF     5.6675,    P1CHO  3.3956
+
+
+
+EXECUTION TIME       =        0.484 SECONDS      4 MB  55.2.0 1e514efe WEX-WEI
+
+
+USER: GAMS Demo, for EULA and demo limitations see   G261118+0003Cc-GEN
+      https://www.gams.com/latest/docs/UG%5FLicense.html         DC0000
+
+
+**** FILE SUMMARY
+
+Input      D:\GAMS\Projets\MEGC_didacticiel\megc_didactique.gms
+Output     D:\GAMS\Projets\MEGC_didacticiel\megc_didactique.lst

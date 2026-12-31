@@ -1,0 +1,389 @@
+﻿CONSTRUIRE UN MEGC A PARTIR D'UNE MCS : LE CAS DU TOGO
+Texte du commentaire de la video, diapositive par diapositive (minutage indicatif)
+
+[00:00]  Diapositive 1 - Construire un modèle d’équilibre général calculable à partir d’une matrice de comptabilité sociale
+
+Bonjour et bienvenue. Dans cette vidéo, nous allons construire, pas à pas, un modèle d'équilibre général calculable, en partant de sa matière première : la matrice de comptabilité sociale.
+Nous travaillerons sur un cas réel : la matrice du Togo pour 2022, ses trente-cinq comptes, et le modèle de trois cent dix-sept équations qui en est tiré.
+Chaque étape, chaque équation et chaque chiffre seront expliqués.
+
+[00:30]  Diapositive 2 - Vos trois guides
+
+Pour ce voyage, vous aurez trois guides. Awa, économiste, expliquera chaque étape.
+Koffi, riziculteur dans un bas-fond, posera la question qui compte : qu'est-ce que tout cela change pour moi ?
+Et le robot solveur fera les calculs : c'est lui qui résout les équations, dans le logiciel GAMS.
+
+[00:54]  Diapositive 3 - Qu’est-ce qu’un MEGC ?
+
+Un modèle d'équilibre général calculable est une maquette chiffrée de toute une économie.
+Équilibre : sur chaque marché, l'offre est égale à la demande.
+Général : tous les marchés sont traités ensemble. Le revenu qu'une activité distribue revient dans la demande.
+Calculable : la maquette est remplie avec des chiffres réels, et un ordinateur en calcule la solution.
+On s'en sert pour répondre à une question : que se passerait-il si l'on changeait un impôt, un prix mondial, ou la productivité d'une culture ?
+
+[01:32]  Diapositive 4 - Les acteurs du modèle
+
+Qui sont les acteurs d'un modèle d'équilibre général ? D'abord les producteurs, regroupés en branches : ils emploient du travail, de la terre et du capital, et achètent des intrants.
+Les ménages reçoivent les revenus, consomment et épargnent.
+L'État prélève des impôts, dépense et redistribue.
+Le reste du monde vend des importations, et achète des exportations.
+Tous se rencontrent sur des marchés, où les prix s'ajustent jusqu'à ce que l'offre égale la demande, partout à la fois.
+
+[02:08]  Diapositive 5 - Le circuit économique du Togo en 2022
+
+Voici l'économie togolaise en 2022, en milliards de francs CFA. Au centre, les branches produisent.
+Elles versent 4919 milliards de valeur ajoutée aux facteurs : le travail, le capital et la terre.
+Ces revenus vont aux ménages,
+qui en consomment 4019 milliards sur les marchés de produits.
+Les branches y vendent leur production, et y achètent leurs consommations intermédiaires.
+L'État prélève des taxes et des impôts, et consomme à son tour.
+Le reste du monde vend des importations et achète des exportations.
+Enfin, l'épargne des ménages, de l'État et de l'extérieur finance l'investissement. Chaque flèche de ce circuit est une case de la matrice.
+
+[02:59]  Diapositive 6 - Dix étapes, de la matrice aux résultats
+
+La construction d'un modèle suit toujours dix étapes.
+Les trois premières ne demandent que la matrice : définir les comptes, la lire et la vérifier, puis la standardiser.
+Les deux suivantes apportent les comportements : on choisit des élasticités, puis on calibre les paramètres.
+Viennent ensuite les équations, et le bouclage du modèle.
+Et enfin l'analyse : simuler un choc, contrôler, interpréter.
+
+[03:31]  Diapositive 7 - La matrice de comptabilité sociale : deux règles
+
+Une matrice de comptabilité sociale est un tableau carré : les mêmes comptes figurent en ligne et en colonne.
+Première règle : une ligne reçoit, une colonne paie.
+Cette case, par exemple, se lit ainsi : les facteurs, en colonne, versent 4919 milliards aux ménages, en ligne.
+Seconde règle : chaque compte est équilibré. Le total de sa ligne, ses recettes, est égal au total de sa colonne, ses dépenses.
+Conséquence précieuse : une matrice équilibrée est déjà la solution d'un modèle d'équilibre général. Il reste à trouver les équations qui la reproduisent.
+
+[04:14]  Diapositive 8 - La matrice du Togo en huit comptes
+
+Voici la matrice du Togo, regroupée en huit comptes, en milliards de francs CFA.
+Lisons-la. Les branches reçoivent 8586 milliards des marchés de produits : c'est la production totale.
+Elles paient 3667 milliards de consommations intermédiaires, et 4919 milliards de valeur ajoutée aux facteurs.
+Les facteurs reversent ces 4919 milliards aux ménages.
+Les ménages consomment 4019 milliards, paient 192 milliards d'impôts, et épargnent 1174 milliards.
+Les produits supportent 474 milliards de taxes et de droits de douane, et 1972 milliards paient les importations.
+Le reste du monde, lui, achète 1349 milliards d'exportations, envoie 406 milliards aux ménages, et apporte 180 milliards d'épargne : c'est le déficit courant.
+
+[05:14]  Diapositive 9 - Vérifier : recettes égales dépenses
+
+Vérifions la seconde règle sur le compte des ménages.
+Sa ligne : 4919 milliards de revenus des facteurs, 60 de transferts publics, 406 de transferts des migrants. Total : 5385 milliards.
+Sa colonne : 4019 de consommation, 192 d'impôts, 1174 d'épargne. Total : 5385 milliards, également.
+Le compte est équilibré. On fait ce contrôle pour chacun des trente-cinq comptes.
+
+[05:52]  Diapositive 10 - Le PIB se lit de trois façons dans la matrice
+
+Autre contrôle : la matrice contient les trois optiques du produit intérieur brut.
+Par la production : la valeur ajoutée, plus les impôts sur les produits. 4919 plus 474 : 5393 milliards.
+Par la dépense : consommation des ménages, plus consommation publique, plus investissement, plus exportations, moins importations. On retrouve 5393.
+Par le revenu : les revenus des facteurs, plus les impôts sur les produits. Encore 5393.
+C'est exactement le PIB des comptes nationaux du Togo pour 2022. La matrice est cohérente.
+
+[06:40]  Diapositive 11 - La matrice détaillée : 35 comptes, 8 blocs
+
+La matrice complète détaille ces huit groupes en trente-cinq comptes : onze branches, neuf produits, cinq facteurs, quatre groupes de ménages, et six autres comptes.
+Chaque branche vend sa production au compte de son produit.
+En colonne, chaque branche achète ses consommations intermédiaires, et rémunère ses facteurs : c'est sa valeur ajoutée.
+Les facteurs et les transferts font le revenu des ménages, qui consomment les neuf produits.
+Les produits paient des taxes, des droits de douane et des importations. Ils sont aussi achetés par l'État, par l'investissement et par l'étranger.
+Restent les impôts directs, les recettes de l'État et l'épargne.
+La matrice est presque vide : moins de deux cents cases remplies sur mille deux cent vingt-cinq. Les branches du riz et du maraîchage y sont séparées selon qu'elles utilisent, ou non, des terres aménagées.
+
+[07:38]  Diapositive 12 - Lire une colonne : la branche du riz aménagé
+
+Zoomons sur une colonne : la branche du riz de bas-fond aménagé et irrigué. Sa colonne donne sa structure de coûts.
+Elle achète des semences, des engrais, du carburant et des services : 1,17 milliard de consommations intermédiaires.
+Elle rémunère le travail non qualifié, pour 0,98 milliard, et la terre aménagée, pour 0,70 milliard. C'est sa valeur ajoutée : 1,68 milliard.
+Le total, 2,84 milliards, est la valeur de sa production. C'est aussi le total de sa ligne.
+Retenez cette branche : c'est par elle que le programme d'irrigation entrera dans le modèle.
+
+[08:26]  Diapositive 13 - Lire un compte de produit : le riz
+
+Voici maintenant un compte de produit : le riz. Sa colonne donne ses ressources, c'est-à-dire d'où il vient.
+29,98 milliards de production locale, 35,10 milliards d'importations, et 4,56 milliards de droits de douane. Total : 69,64 milliards.
+Sa ligne donne ses emplois, c'est-à-dire où il va : 22 milliards de consommations intermédiaires, et 47,6 milliards pour les ménages. Même total.
+Deux informations en sortent : le Togo importe 54 pour cent de son riz, et ce riz paie 13 pour cent de droits.
+
+[09:09]  Diapositive 14 - D’où viennent les chiffres de la matrice
+
+Une matrice ne s'observe pas : elle se construit, en rapprochant des sources qui n'ont pas été faites pour s'accorder.
+Les comptes nationaux donnent les agrégats. La balance des paiements donne le commerce extérieur et les transferts des migrants. Les statistiques fiscales donnent les impôts.
+Les branches du riz et du maraîchage viennent du modèle sectoriel de l'irrigation, et la structure des autres branches agricoles, d'une matrice de 2007.
+Le reste, notamment la répartition des revenus entre les ménages, repose sur des hypothèses.
+Il faut toujours le dire : un modèle ne vaut pas mieux que sa matrice.
+
+[09:51]  Diapositive 15 - Équilibrer un bloc : la méthode RAS
+
+On connaît souvent les totaux d'un bloc, mais pas son intérieur. Ici : la consommation totale de chaque produit, et le budget de chaque groupe de ménages ; mais pas ce que chaque groupe achète de chaque produit.
+La méthode R A S part d'un tableau de départ plausible. Elle corrige d'abord chaque ligne, pour retrouver le total du produit ;
+puis chaque colonne, pour retrouver le budget du groupe ; et elle recommence.
+Exemple : la structure de départ donnait 118 milliards de riz. Le compte du riz n'en laisse que 47,6. On multiplie donc toute la ligne par 0,405.
+L'écart fond à chaque tour : de 296 milliards au départ, à moins d'un centième après quatre itérations.
+
+[10:43]  Diapositive 16 - Standardiser : séparer les prix et les quantités
+
+La matrice est équilibrée. Il faut maintenant la standardiser, c'est-à-dire la convertir en données pour le modèle.
+Une matrice ne contient que des valeurs : des prix multipliés par des quantités. Le modèle, lui, a besoin des deux séparément.
+La solution est un choix d'unités : on mesure chaque bien dans l'unité qui vaut exactement un, l'année de base. Le prix vaut alors un, et la quantité est égale à la valeur.
+On ne perd rien : le modèle ne calcule que des variations. Un prix qui passe de 1 à 0,96 a baissé de quatre pour cent.
+Attention aux impôts : tous les prix ne peuvent pas valoir un. Pour le riz importé, le prix intérieur vaut un, droit compris ; le prix mondial vaut donc un divisé par 1,13, soit 0,885.
+Et le prix payé par l'acheteur vaut un plus la taxe : c'est le seul prix de base différent de un.
+
+[11:46]  Diapositive 17 - Standardiser : les taux et les coefficients
+
+Le reste de la standardisation transforme des cases de la matrice en taux et en proportions.
+Un taux d'imposition, c'est un impôt divisé par son assiette. Droit de douane du riz : 4,563 divisé par 35,1, soit treize pour cent.
+Taxe sur les produits agroalimentaires : 62,4 divisé par 1042, soit six pour cent.
+Coefficient de valeur ajoutée du riz aménagé : 1,677 divisé par 2,843, soit 0,59.
+Propension à épargner des ruraux pauvres : 34 divisé par 623, soit 5,5 pour cent.
+À la fin de cette étape, la matrice a disparu : il ne reste que des volumes de référence, des taux et des coefficients.
+
+[12:39]  Diapositive 18 - L’architecture du modèle
+
+Passons au modèle. Voici son architecture.
+Chaque branche combine de la valeur ajoutée et des consommations intermédiaires, en proportions fixes.
+La valeur ajoutée, elle, combine les facteurs avec une certaine souplesse : c'est une fonction C E S, à élasticité de substitution constante.
+Côté marché, la production de chaque produit se partage entre les ventes locales et les exportations, par une fonction C E T.
+Et les ventes locales se mélangent aux importations, pour former le produit composite que tout le monde achète : c'est l'hypothèse d'Armington.
+
+[13:19]  Diapositive 19 - Bloc 1 : la production
+
+Premier bloc : la production. La valeur ajoutée et les consommations intermédiaires sont proportionnelles à la production : c'est la technologie de Leontief.
+La valeur ajoutée est une fonction C E S des facteurs. Le paramètre sigma mesure la facilité à remplacer un facteur par un autre.
+Le producteur minimise son coût. On en tire la demande de chaque facteur : elle augmente avec la production, et diminue quand ce facteur devient plus cher.
+Enfin, la recette couvre exactement les coûts : en concurrence, le profit pur est nul.
+Exemple, pour le riz aménagé : 2,843 égale 1,677 de valeur ajoutée, plus 1,166 de consommations intermédiaires. C'est la colonne de la matrice, relue par le modèle.
+
+[14:13]  Diapositive 20 - Bloc 2 : les marchés des facteurs
+
+Deuxième bloc : les facteurs. Un facteur mobile peut passer d'une branche à l'autre. Il reçoit donc partout la même rémunération, et celle-ci s'ajuste pour égaliser la demande et l'offre.
+Dans le modèle, le travail non qualifié, le travail qualifié et la terre pluviale sont mobiles.
+Un facteur spécifique est attaché à sa branche. Sa quantité est fixée ; c'est sa rémunération, propre à la branche, qui s'ajuste.
+C'est le cas du capital, et de la terre des bas-fonds et des périmètres aménagés. Aménager des terres, ce sera donc augmenter un facteur spécifique.
+
+[14:55]  Diapositive 21 - Bloc 3 : vendre et acheter à l’étranger
+
+Troisième bloc : le commerce extérieur. Le producteur partage ses ventes entre le marché local et l'exportation. Il se tourne vers le marché dont le prix monte, d'autant plus que l'élasticité de transformation est grande.
+L'acheteur, lui, ne considère pas le riz importé et le riz local comme un même bien. Il dose les deux selon leur prix relatif : c'est la demande d'importations d'Armington.
+Si le riz local devient plus cher que le riz importé, les importations augmentent, d'autant plus que l'élasticité est grande.
+Les prix, enfin. Le Togo est un petit pays : les prix mondiaux sont donnés. Le prix intérieur d'une importation est son prix mondial, multiplié par le taux de change, et majoré du droit de douane.
+
+[15:47]  Diapositive 22 - Bloc 4 : le revenu et la consommation des ménages
+
+Quatrième bloc : les revenus et la demande. Le revenu d'un ménage additionne sa part de chaque facteur, les transferts publics, et les transferts des migrants.
+Pour les ruraux pauvres : 22 pour cent du travail non qualifié, 42 pour cent de la terre pluviale, et ainsi de suite. On retrouve 624 milliards.
+Le ménage paie l'impôt, épargne une part fixe de son revenu disponible, et consomme le reste.
+Sa consommation suit un système linéaire de dépenses. Il achète d'abord un minimum de chaque produit ; puis il répartit ce qui reste de son budget selon des parts fixes.
+Chez les ruraux pauvres, ce minimum absorbe quatre-vingts pour cent du budget ; chez les urbains non pauvres, soixante pour cent.
+
+[16:37]  Diapositive 23 - Bloc 4, suite : l’État, l’épargne et l’investissement
+
+L'État a quatre recettes : les impôts directs, les taxes sur les produits, les droits de douane, et les dons.
+Son épargne est ce qui reste après la consommation publique, fixée en volume, et les transferts.
+Et l'investissement total est égal à l'épargne totale : celle des ménages, celle de l'État, et l'épargne étrangère.
+Au Togo, en 2022 : 1173,5 milliards, moins 31,9, plus 179,7. Cela fait 1321 milliards d'investissement.
+
+[17:15]  Diapositive 24 - Bloc 5 : les équilibres
+
+Dernier bloc : les équilibres. Sur chaque marché, l'offre du produit composite égale la demande des ménages, de l'État, de l'investissement et des branches.
+Pour le riz : 69,64 égale 47,64 pour les ménages, plus 22 de consommations intermédiaires.
+La balance des paiements équilibre, en devises, ce que le pays paie et ce qu'il reçoit.
+On y ajoute une variable de contrôle, appelée Léon, comme Léon Walras. Nous verrons qu'elle doit valoir zéro.
+
+[17:52]  Diapositive 25 - Calibrer : retourner les équations
+
+Les équations contiennent des paramètres inconnus : des parts, des échelles, des minimums. Le calibrage les détermine.
+L'idée est simple. À l'année de base, on connaît les quantités, par la matrice, et les prix, qui valent un. On retourne donc chaque équation pour en tirer le paramètre.
+Exemple, le riz. Les importations valent 39,66 et les ventes locales 29,98. Leur rapport est de 1,32.
+Avec une élasticité de 2,6, la formule donne une part de 0,527.
+La courbe de demande passe ainsi, par construction, par le point observé en 2022. Son inclinaison, elle, vient de l'élasticité, pas de la matrice.
+
+[18:47]  Diapositive 26 - Calibrer la production et la consommation
+
+Même méthode pour la fonction de production. Pour le riz aménagé, la part du travail vaut 0,75, et celle de la terre 0,25.
+Contrôle : remise dans l'équation, la demande de travail redonne bien 0,975, la case de la matrice.
+Pour la consommation, deux informations extérieures suffisent : les élasticités-revenu, et le paramètre de Frisch.
+Pour le riz des ruraux pauvres, la part marginale est de 0,003 : sur mille francs de budget en plus, trois francs vont au riz.
+Et le minimum représente 96 pour cent de leur consommation de riz : ce ménage ne peut presque pas réduire son riz.
+
+[19:34]  Diapositive 27 - Les élasticités : la seule donnée qui ne vient pas de la matrice
+
+Les élasticités sont la seule information qui ne vient pas de la matrice. Une seule année d'observation ne peut pas révéler une élasticité.
+Substitution entre facteurs : de 0,3 à 0,9. Élasticités d'Armington : 2,6 pour le riz, tirées de la base internationale G T A P.
+Élasticités de transformation, de 1,5 à 3. Élasticités-revenu : estimées au Togo pour les produits vivriers, le riz et les légumes.
+Paramètre de Frisch : de moins 5 pour les ruraux pauvres, à moins 2,5 pour les urbains non pauvres.
+C'est le point faible de tout modèle de ce type. Il faut toujours les faire varier, par une analyse de sensibilité.
+
+[20:24]  Diapositive 28 - Boucler le modèle : dire ce qui est fixe et ce qui s’ajuste
+
+Le modèle a plus de variables que d'équations. Il faut en fixer certaines : c'est le bouclage. Fixer une variable, c'est faire une hypothèse sur l'économie.
+Le taux de change est fixe : le franc CFA est arrimé à l'euro. L'épargne étrangère est fixe : le pays ne peut pas emprunter à volonté.
+La consommation publique et les taux d'impôt sont fixes : c'est l'épargne de l'État qui s'ajuste. Et l'investissement suit l'épargne.
+Le travail et la terre pluviale sont pleinement employés, et leurs rémunérations sont flexibles. Le capital et la terre aménagée restent dans leur branche.
+On obtient un système carré : 317 équations, pour 317 inconnues.
+
+[21:13]  Diapositive 29 - Deux garde-fous : le numéraire et la loi de Walras
+
+Deux propriétés servent de garde-fous. D'abord, le modèle ne détermine que des prix relatifs. On fixe donc un prix, le numéraire : ici, le taux de change, égal à un.
+Si l'on double le numéraire, tous les prix doublent, et aucune quantité ne change. C'est l'homogénéité.
+Ensuite, la loi de Walras : si tous les marchés sauf un sont équilibrés, le dernier l'est aussi. Une équation est donc de trop.
+On la garde, avec la variable Léon. Si Léon n'est pas nulle à la solution, le modèle contient une fuite : un revenu qui n'est dépensé nulle part.
+
+[21:56]  Diapositive 30 - Dans GAMS Studio : le programme
+
+Passons à la pratique. Voici le programme, ouvert dans GAMS Studio : l'éditeur occupe la fenêtre, et chaque fichier a son onglet.
+L'en-tête annonce les dix étapes : ce sont celles de cette vidéo.
+Puis viennent les ensembles : les trente-cinq comptes de la matrice, les branches, les produits, les facteurs et les ménages.
+Pour lancer le calcul, on clique sur la flèche verte, ou on appuie sur la touche F9.
+
+[22:27]  Diapositive 31 - Étape 2 du programme : lire la matrice, la vérifier
+
+Étape deux du programme. La matrice est lue dans un paramètre à deux dimensions : la ligne d'abord, la colonne ensuite.
+Le programme calcule le total de chaque ligne et de chaque colonne. Si un écart dépasse un millionième, l'instruction abort arrête tout.
+Il calcule aussi le PIB selon les trois optiques, et s'arrête si elles diffèrent.
+
+[22:54]  Diapositive 32 - Étape 6 : les équations, comme sur le papier
+
+Voici les équations. Chaque ligne en définit une, pour tous les indices à la fois : son nom, deux points, puis l'égalité.
+La demande de facteur du premier bloc.
+La demande d'importations d'Armington.
+Et le système linéaire de dépenses.
+Le signe dollar n'écrit l'équation que pour les cases non vides de la matrice.
+
+[23:21]  Diapositive 33 - Étape 7 : le bouclage et la résolution
+
+Le bouclage tient en quelques lignes. Le suffixe point F X fixe une variable à une valeur.
+Les facteurs spécifiques sont fixés dans chaque branche ; l'offre des facteurs mobiles l'est aussi.
+Le taux de change, qui sert de numéraire, et l'épargne étrangère sont fixés.
+Puis une seule instruction lance le solveur : solve, en mode C N S, c'est-à-dire système carré.
+
+[23:50]  Diapositive 34 - On lance : le journal d’exécution
+
+On lance l'exécution. À droite, le journal défile : GAMS compile le programme, génère le modèle, puis appelle le solveur CONOPT, huit fois de suite.
+Le message à guetter : solution réalisable d'un système carré.
+Et à la fin : statut, fin normale. Le tout en une demi-seconde.
+
+[24:15]  Diapositive 35 - Lire le listing : deux blocs à contrôler
+
+GAMS écrit tout dans un fichier appelé listing. Après chaque résolution, deux blocs sont à lire.
+Les statistiques du modèle : 317 équations et 317 variables. Le système est bien carré.
+Et le résumé de la résolution : statut du solveur, un, fin normale ; statut du modèle, seize, résolu. Tout autre statut signale un problème.
+
+[24:45]  Diapositive 36 - Valider le modèle avant de simuler
+
+Un modèle qui tourne n'est pas forcément juste. Quatre tests doivent réussir avant toute simulation.
+Sans aucun choc, le modèle doit rendre la matrice, exactement. Écart obtenu : zéro.
+La variable de Walras doit être nulle. Elle vaut ici deux dix-milliardièmes.
+En doublant le numéraire, tous les prix doublent, et les quantités ne bougent pas.
+Enfin, le solveur doit annoncer une solution pour chaque simulation : huit sur huit.
+
+[25:21]  Diapositive 37 - Les contrôles et les résultats dans le listing
+
+À la fin du listing, on retrouve les quatre contrôles : écart à la matrice, zéro ; loi de Walras et homogénéité, de l'ordre du dix-milliardième ; huit résolutions réussies.
+Puis le tableau des résultats : une ligne par simulation, une colonne par indicateur.
+On y lit, pour la phase un du programme, plus 3,03 milliards de PIB réel.
+
+[25:48]  Diapositive 38 - Le fichier de résultats : la matrice, telle que GAMS l’a lue
+
+GAMS enregistre aussi tous les résultats dans un fichier G D X, que le logiciel ouvre comme un tableur. Voici la matrice de comptabilité sociale, telle que le modèle l'a lue.
+On y reconnaît les blocs : les ventes des branches en diagonale, les consommations intermédiaires, la valeur ajoutée, et à droite la consommation des ménages.
+
+[26:11]  Diapositive 39 - Les résultats, prêts à être exportés
+
+Et voici le tableau des indicateurs macroéconomiques : une simulation par ligne,
+un indicateur par colonne.
+D'un clic, on l'exporte vers Excel. C'est ainsi qu'a été rempli le classeur qui accompagne le didacticiel.
+
+[26:30]  Diapositive 40 - Simuler : supprimer le droit de douane sur le riz
+
+Simuler, c'est changer une donnée, résoudre à nouveau, et comparer à la référence. Premier exercice : on supprime le droit de douane de treize pour cent sur le riz.
+Le prix du riz importé baisse de 11,5 pour cent.
+Les importations augmentent de 9,2 pour cent.
+Le riz local, concurrencé, voit son prix baisser de 4,4 pour cent.
+La production de riz traditionnel recule de 11,5 pour cent.
+Le travail quitte la riziculture, mais la terre ne peut pas partir : son revenu chute de 31 pour cent.
+Le revenu nominal des ruraux pauvres baisse légèrement.
+Mais pour le consommateur, le prix du riz baisse de 8,6 pour cent,
+et le bien-être des ménages augmente de 4,3 milliards.
+L'État, lui, perd 5 milliards de recettes. Son épargne baisse d'autant, et l'investissement recule de 4,5 milliards.
+
+[27:35]  Diapositive 41 - Exercice 1 : le bilan
+
+Faisons le bilan. Les ménages gagnent 4,3 milliards. L'État perd 5 milliards. L'investissement recule de 4,5 milliards. Et le PIB réel ne bouge presque pas.
+Supprimer ce droit ne crée donc presque pas de richesse : cela la déplace, des finances publiques vers les consommateurs.
+Ce résultat dépend du bouclage. Si l'État compensait par une autre taxe, les effets seraient différents.
+Un modèle limité au marché du riz aurait vu la baisse des prix, pas la baisse de l'investissement.
+
+[28:13]  Diapositive 42 - Exercice 2 : les produits de rente se vendent 20 % plus cher
+
+Deuxième exercice : le prix mondial du coton, du cacao, du café et des oléagineux augmente de vingt pour cent.
+La production de rente augmente de 19,5 pour cent. La terre se déplace vers ces cultures, et sa rente réelle monte de 19 pour cent.
+Les prix intérieurs montent de 3,1 pour cent : comme le taux de change est fixe, les autres exportations perdent en compétitivité.
+Le PIB réel n'augmente que de 1,9 milliard, mais le pays peut dépenser 37 milliards de plus. La différence, c'est le gain des termes de l'échange.
+Et tous n'y gagnent pas : les ruraux pauvres gagnent 17,6 milliards, les urbains non pauvres en perdent 15,3. Ils ne possèdent pas de terre, et paient leur alimentation plus cher.
+
+[29:06]  Diapositive 43 - Exercice 3 : la productivité vivrière augmente de 5 %
+
+Troisième exercice : avec les mêmes facteurs, les cultures vivrières produisent cinq pour cent de plus.
+Surprise : la production n'augmente que de 1,6 pour cent, et le prix chute de 7,9 pour cent. La demande de produits vivriers est peu élastique : on ne mange pas beaucoup plus quand c'est moins cher.
+La terre et le travail sont alors libérés vers d'autres cultures, et la rente de la terre baisse de 5,2 pour cent.
+Le PIB réel gagne 31,4 milliards. Mais ce gain va d'abord aux consommateurs : les urbains non pauvres gagnent 18 milliards, les ruraux pauvres 3,4.
+Retenez ce mécanisme : c'est lui qui va limiter les gains de l'irrigation.
+
+[29:54]  Diapositive 44 - Application : traduire le programme d’irrigation en choc
+
+Passons à l'application réelle : la première phase du programme de modernisation de l'agriculture au Togo. Six mille hectares de bas-fonds, et mille deux cents hectares de périmètres irrigués.
+Le modèle ne connaît ni les hectares ni les barrages. Il faut traduire le programme dans son langage : c'est l'étape la plus délicate.
+Les terres aménagées sont un facteur spécifique. On multiplie donc la terre du riz aménagé par 1,97, et celle du maraîchage irrigué par 3,93.
+Trois mille hectares de bas-fonds déjà cultivés changent de filière : la terre du riz traditionnel est multipliée par 0,95.
+Et le maïs irrigué apporte un petit gain de productivité aux cultures vivrières.
+
+[30:43]  Diapositive 45 - Les résultats du programme, en régime de croisière
+
+Voici les résultats, en régime de croisière. La phase 1 augmente le PIB réel de 3 milliards par an. Le même budget, entièrement consacré aux bas-fonds, rapporte 4,2 milliards.
+La production de légumes augmente de 5,9 pour cent, et leur prix chute de 13,4 pour cent : c'est le mécanisme de l'exercice 3.
+Les maraîchers traditionnels en paient le prix : leur production recule de 6,9 pour cent.
+Le riz local remplace des importations taxées : l'État y perd des droits de douane. C'est l'exercice 1, à l'envers.
+Les ménages gagnent 3,2 milliards de bien-être, dont les deux tiers vont aux urbains, qui consomment sans produire.
+Enfin, si le travail non qualifié est sous-employé, le gain monte à 3,8 milliards : le programme crée alors des emplois.
+
+[31:40]  Diapositive 46 - De l’avantage annuel au taux de rentabilité
+
+Dernière étape : comparer cet avantage annuel aux coûts, année par année, sur vingt ans.
+Les quatre premières années, on paie les études et les travaux. Ensuite, on reçoit l'avantage annuel, moins l'entretien.
+La valeur actuelle nette additionne ces flux, actualisés à six pour cent. Le taux de rentabilité économique est le taux qui l'annule.
+Résultat : moins 0,2 pour cent pour la phase 1 ; 5,7 pour cent pour le scénario tout en bas-fonds ; 3,4 pour cent avec sous-emploi. Le seuil de six pour cent n'est pas atteint.
+Un hectare de bas-fond coûte beaucoup moins cher à aménager qu'un hectare irrigué : c'est ce qui fait la différence.
+
+[32:26]  Diapositive 47 - Le résultat final, tel qu’il sort de GAMS
+
+Et voici ce résultat tel qu'il sort de GAMS, à la dernière page du listing : l'avantage annuel,
+la valeur actuelle nette,
+et le taux de rentabilité économique : moins 0,23 pour cent pour la phase un, 5,67 pour les bas-fonds, 3,40 avec sous-emploi.
+Le solveur a fait sa part. L'interprétation, elle, reste le travail de l'économiste.
+
+[32:56]  Diapositive 48 - Alors, Koffi ?
+
+Revenons à Koffi. Sa question était simple : l'irrigation, c'est bon pour moi ?
+La réponse du modèle est nuancée. Il produira plus, mais les prix baisseront : les consommateurs y gagnent plus que les producteurs.
+Et à budget égal, l'aménagement des bas-fonds rapporte plus que les grands périmètres irrigués.
+Sans oublier la réserve d'usage : ces résultats valent pour ce bouclage, et pour ces élasticités.
+
+[33:27]  Diapositive 49 - Les erreurs les plus fréquentes
+
+Quelques pièges, pour finir. Le modèle ne reproduit pas la matrice ? On a pris une valeur pour un volume, en oubliant de diviser par le prix à la consommation.
+Le solveur dit que le système n'est pas carré ? Le bouclage est incomplet.
+La variable de Walras n'est pas nulle ? Il y a une fuite : un impôt payé mais pas reçu, un transfert oublié.
+L'homogénéité échoue ? Une grandeur est fixée en francs, sans être indexée.
+Les résultats semblent absurdes ? Regardez d'abord le bouclage, puis les élasticités.
+
+[34:09]  Diapositive 50 - Cinq idées à retenir
+
+Retenons cinq idées. Un : la matrice est le modèle à l'année de base. Savoir la lire, c'est déjà comprendre le modèle.
+Deux : standardiser, c'est séparer les prix et les quantités, en posant les prix égaux à un.
+Trois : calibrer, c'est retourner les équations. Seules les élasticités viennent d'ailleurs.
+Quatre : le bouclage est une hypothèse économique. Un résultat se lit toujours avec son bouclage.
+Cinq : on valide avant de simuler, et on explique chaque résultat par un mécanisme.
+Le didacticiel, le classeur Excel et le programme GAMS qui accompagnent cette vidéo permettent de tout refaire, pas à pas. Merci de votre attention.
