@@ -1,0 +1,213 @@
+﻿Construire un modèle d’équilibre partiel multi-marchés : des élasticités au bien-être
+Kossi Nevame AGBENU
+Texte du commentaire de la vidéo, diapositive par diapositive
+
+[0:00]  1. Construire un modèle d’équilibre partiel multi-marchés
+
+Bonjour et bienvenue. Dans cette vidéo, nous allons construire, pas à pas, un modèle d'équilibre partiel multi-marchés.
+Nous travaillerons sur un cas réel : le modèle PROMAT-EP, qui évalue les actions d'irrigation du Programme de modernisation de l'agriculture au Togo, en suivant six produits vivriers.
+Des élasticités jusqu'au bien-être de chaque agent, chaque étape, chaque équation et chaque chiffre seront expliqués.
+
+[0:30]  2. Vos guides
+
+Quatre guides nous accompagnent. Awa, économiste, explique chaque étape.
+Une famille de consommateurs se demande si les prix vont baisser au marché.
+Koffi, producteur, se demande ce que deviendront ses recettes.
+Et le solveur, notre robot, cherche les prix qui mettent tout le monde d'accord : les prix d'équilibre.
+
+[0:57]  3. Pourquoi un modèle d’équilibre partiel ?
+
+Pourquoi un modèle de plus ? Parce que chaque type de modèle répond à une question différente.
+La programmation mathématique décrit l'offre agricole en détail, mais les prix y sont donnés : ils ne bougent pas quand la production augmente.
+Le modèle d'équilibre général couvre toute l'économie, mais il détaille moins chaque produit.
+Le modèle d'équilibre partiel se place entre les deux. Il suit quelques marchés, liés entre eux, et laisse les prix s'ajuster.
+Il répond ainsi à la question que pose tout programme d'irrigation : en mettant plus de riz et de légumes sur le marché, que deviennent les prix, et qui gagne, qui perd ?
+
+[1:40]  4. Un marché : une offre, une demande, un prix
+
+Commençons par un seul marché. La demande, en rouge : plus le prix est élevé, moins les ménages achètent.
+L'offre, en vert : ce que les producteurs apportent au marché. Le prix d'équilibre est celui pour lequel tout ce qui est offert est acheté.
+Si l'offre augmente, la droite verte se déplace vers la droite, et le prix descend le long de la demande. Pour les légumes, vingt mille tonnes de plus font passer le prix de 237 à 192 francs le kilo.
+
+[2:13]  5. Le mini-modèle : le marché des légumes
+
+Écrivons ce marché. La demande est une droite : elle part de la quantité observée, 150 mille tonnes, et recule quand le prix s'écarte du prix observé, 237 francs le kilo.
+La pente de la droite se déduit de l'élasticité : 0,7, fois la quantité, divisée par le prix. On trouve 0,443. Un franc de plus par kilo, et la demande recule de 443 tonnes.
+Ajoutons vingt mille tonnes d'offre. Pour que tout soit acheté, le prix doit baisser de vingt divisé par 0,443, soit 45 francs. Le nouveau prix est de 192 francs le kilo.
+
+[2:58]  6. Un plancher et un plafond : le commerce extérieur
+
+Mais le Togo n'est pas seul. Si le prix des légumes tombe trop bas, il devient rentable de les exporter vers les pays voisins. S'il monte trop haut, il devient rentable d'en importer.
+Le prix est donc libre entre deux bornes : un plancher, 154 francs, et un plafond, 332 francs.
+Reprenons nos chocs. Avec vingt mille tonnes de plus, le prix reste dans la bande. Avec quarante mille, il descendrait à 147 francs, sous le plancher : il s'arrête donc au plancher, et l'excédent part à l'exportation.
+Avec soixante mille tonnes de plus, le prix reste au plancher, et l'on exporte 23,2 mille tonnes. À l'inverse, s'il manque soixante mille tonnes, le prix bute sur le plafond et l'on importe 18 mille tonnes.
+
+[3:52]  7. La complémentarité : l’un ou l’autre, jamais les deux
+
+Cette logique porte un nom : la complémentarité. Deux conditions vont par paire, et l'une des deux est toujours saturée.
+Soit le prix est au-dessus du plancher : exporter ne rapporterait rien de plus, et les exportations sont nulles.
+Soit le prix est au plancher : il ne peut pas descendre plus bas, et ce sont les exportations qui absorbent l'excédent.
+Le produit des deux écarts vaut toujours zéro. On écrit la même paire pour le plafond et les importations.
+Le solveur ne sait pas d'avance dans quel cas on se trouve : il cherche le prix et les quantités en même temps. C'est ce qu'on appelle un problème de complémentarité mixte.
+
+[4:35]  8. Six produits, six marchés liés
+
+Passons au modèle complet. Il suit six produits : le riz local, le riz importé, le maïs, le sorgho, le soja et les légumes.
+Pour chacun, trois chiffres de départ : l'offre nationale, la demande et le prix. Ce sont les quantités et les prix observés, que le modèle devra reproduire.
+Les prix ne se forment pas tous de la même façon. Le riz importé suit le prix mondial, augmenté des droits de porte de 13 pour cent. Le soja suit le prix à l'exportation.
+Le maïs, le sorgho et les légumes ont un prix libre entre un plancher et un plafond, comme dans notre mini-modèle. Et le riz local a un prix libre, mais il est concurrencé par le riz importé.
+
+[5:23]  9. Les élasticités : la force des réactions
+
+Tout le modèle repose sur des élasticités. Une élasticité mesure la force d'une réaction.
+L'élasticité-prix de la demande de légumes vaut moins 0,7 : si le prix monte de dix pour cent, la demande recule de sept pour cent.
+L'offre réagit beaucoup moins : entre 0,2 et 0,3. Les producteurs ne changent pas leurs cultures du jour au lendemain.
+Il y a aussi des effets croisés. Le plus fort relie les deux riz : si le riz importé renchérit de dix pour cent, la demande de riz local augmente de 9 pour cent. Les deux riz se remplacent, mais pas parfaitement.
+Enfin, l'élasticité-revenu dit comment la demande grandit quand le revenu augmente : elle sert à faire croître le marché pendant vingt ans.
+
+[6:14]  10. Des élasticités aux pentes
+
+Le modèle travaille avec des droites. Il faut donc transformer chaque élasticité en pente : l'élasticité, fois la quantité, divisée par le prix.
+Nous l'avons fait pour les légumes. Pour le riz local : 1,29, fois 173,9, divisé par 160. Cela donne 1,40 millier de tonnes par franc.
+Les effets croisés ont aussi leur pente. Celle qui relie le riz local au prix du riz importé est négative : quand le riz importé renchérit, la demande de riz local augmente.
+On impose enfin la symétrie : l'effet du riz local sur le riz importé a la même pente que l'effet inverse. C'est elle qui permet de mesurer le bien-être sans ambiguïté.
+
+[7:04]  11. Le climat entre dans les prix ; le calibrage les ajuste
+
+Les récoltes pluviales dépendent du climat. En année sèche, la récolte est inférieure de 14 pour cent à la récolte attendue ; en année humide, elle la dépasse de 15 pour cent.
+Moins de récolte, donc des prix plus hauts. Le maïs vaut 214 francs en année sèche et 147 en année humide. Le sorgho touche même son plafond, puis son plancher.
+Le calibrage consiste à régler le modèle pour que la moyenne de ces trois prix, pondérée par les probabilités, redonne exactement le prix observé.
+Pour cela, on résout un petit système qui ajuste une constante de la demande. Ce calibrage est refait pour chaque jeu de paramètres : 524 fois en tout.
+
+[7:51]  12. Le modèle complet : six paires équation-variable
+
+Le modèle complet reprend la logique du mini-modèle, pour tous les marchés, les trois états du climat et les vingt années. Il tient en six paires : chaque équation est associée à une variable.
+L'équilibre de chaque marché, associé au prix. Le plafond, associé aux importations. Le plancher, associé aux exportations.
+Viennent ensuite les périmètres aménagés. Le choix des cultures : une culture n'est pratiquée que si sa marge couvre la rente de la terre et celle de l'eau. Cette condition est associée à la superficie cultivée.
+La terre aménagée disponible, associée à sa rente. Et l'eau de contre-saison, associée à la rente de l'eau.
+Autant d'équations que de variables : 821 pour le plus grand scénario.
+
+[8:44]  13. L’équation du marché, terme à terme
+
+Regardons l'équation du marché, terme à terme, sur un exemple : les légumes, avec la phase un, la dixième année, en année normale.
+L'offre des producteurs déjà en place : 211 mille tonnes. Elle dépend du prix qu'ils attendent, car ils décident de leurs cultures avant de connaître le climat.
+S'ajoute la production des périmètres nouveaux : 21 mille tonnes. Le prix reste au-dessus du plancher : pas d'exportations.
+Le tout est égal à la demande : 232 mille tonnes. Et le prix qui réalise cette égalité est de 214 francs le kilo, contre 237 sans le programme.
+
+[9:27]  14. Sur les périmètres : le choix des cultures
+
+Sur les périmètres nouveaux, ce sont les exploitants qui choisissent leurs cultures. Le modèle l'écrit par une condition simple : une culture n'est pratiquée que si sa marge espérée couvre la rente de la terre, plus le coût de l'eau qu'elle consomme.
+Le résultat, pour la phase un : du riz sur les bas-fonds en saison des pluies, du maïs sur les périmètres irrigués, et des légumes partout en contre-saison.
+La rente dit ce que vaut un hectare aménagé. En contre-saison, 938 mille francs sur un bas-fond et 1335 mille francs sur un périmètre irrigué. En saison des pluies, six à huit fois moins.
+
+[10:08]  15. Dans GAMS : écrire un problème de complémentarité
+
+Comment écrit-on cela dans GAMS ? Chaque inégalité s'écrit sous la forme : quelque chose, supérieur ou égal à zéro.
+Puis, dans la déclaration du modèle, un point relie chaque équation à sa variable complémentaire : le plancher avec les exportations, le plafond avec les importations, le marché avec le prix.
+Enfin, on résout avec l'instruction solve, using M C P. Il n'y a pas d'objectif à maximiser : le solveur, qui s'appelle PATH, cherche directement l'équilibre.
+Après chaque résolution, on vérifie deux lignes du listing : solver status un, et model status un. L'équilibre est trouvé.
+
+[10:51]  16. Dans GAMS : le programme
+
+Voici le programme complet, ouvert dans GAMS Studio. Son en-tête annonce les étapes que nous suivons.
+Il commence par les ensembles : les six produits, puis les sous-ensembles qui disent lesquels ont un prix libre, lesquels s'échangent avec l'extérieur, lesquels sont offerts par les producteurs.
+On lance le calcul avec la flèche verte, ou la touche F neuf.
+
+[11:17]  17. Dans GAMS : l’exécution
+
+On lance. Le journal défile : GAMS compile le programme, génère chaque modèle et appelle le solveur PATH.
+En un peu plus d'une minute, il enchaîne 524 calibrages et 1597 équilibres : le mini-modèle, les cinq scénarios, vingt-trois analyses de sensibilité et cinq cents tirages aléatoires.
+La dernière ligne, Normal completion, confirme que tout s'est bien passé.
+
+[11:47]  18. Dans GAMS : le mini-modèle dans le listing
+
+GAMS écrit ses résultats dans un fichier appelé listing. Voici la page du mini-modèle.
+On y lit la pente de la demande, le plancher et le plafond, puis le tableau des cinq chocs d'offre.
+On retrouve exactement nos calculs à la main : 191,86 francs pour vingt mille tonnes de plus, puis le plancher, 154,05 francs, et les exportations.
+
+[12:16]  19. Dans GAMS : la synthèse des scénarios
+
+Plus loin dans le listing, le tableau de synthèse donne une ligne par scénario : superficies, investissement, valeur actuelle nette, taux de rentabilité.
+Le tableau suivant est propre à l'équilibre partiel : il décompose le résultat entre les consommateurs, les producteurs en place, les exploitants des périmètres et l'État.
+Nous allons expliquer chacun de ces chiffres.
+
+[12:42]  20. Dans GAMS : le fichier de résultats
+
+GAMS enregistre aussi tous les résultats dans un fichier G D X, que le logiciel ouvre comme un tableur.
+À gauche, la liste de tous les symboles. À droite, le symbole choisi : ici, les prix d'équilibre, par scénario, par produit, par année et par état du climat.
+On peut filtrer, trier, croiser les dimensions, et exporter le tout vers Excel.
+
+[13:10]  21. Cinq scénarios, vingt années
+
+Le modèle est prêt. On lui soumet cinq scénarios : la référence, sans programme ; la phase un ; le même budget tout en bas-fonds ; le même budget tout en irrigation ; et la cible nationale.
+Nouveauté par rapport au modèle de programmation mathématique : le temps. Le marché grandit chaque année avec la population et le revenu, de 3,4 pour cent par an pour le riz et de 3,8 pour cent pour les légumes.
+Le modèle est donc résolu pour chacune des vingt années, et pour chacun des trois états du climat.
+
+[13:45]  22. Premier résultat : les prix baissent
+
+Premier résultat : les prix baissent. La dixième année, avec la phase un, le riz local vaut 2,5 pour cent de moins que sans le programme, et les légumes 9,5 pour cent de moins.
+Le scénario tout en bas-fonds, qui produit davantage, pèse plus sur les prix : moins 6 pour cent pour le riz, moins 12 pour cent pour les légumes.
+Avec la cible nationale, le prix des légumes perd 27 pour cent. Le tout-irrigation ne touche pas au prix du riz, car ses périmètres n'en produisent pas.
+Le maïs et le sorgho, eux, ne bougent presque pas : les périmètres en produisent très peu.
+
+[14:26]  23. Le marché des légumes, année 10 : qui fournit quoi ?
+
+Entrons dans le détail d'un marché : les légumes, la dixième année. Sans le programme, les producteurs en place fournissent 217 mille tonnes, au prix de 237 francs.
+Avec la phase un, les périmètres nouveaux apportent 21 mille tonnes. Le prix descend à 214 francs.
+Mais à ce prix, les producteurs en place plantent moins : leur offre recule de 6 mille tonnes. C'est un effet d'éviction, que le modèle de programmation mathématique ne voyait pas.
+
+[15:00]  24. Le riz : un peu plus d’autosuffisance
+
+Pour le riz, la dixième année, la phase un porte la production locale de 243 à 251 mille tonnes de paddy. Les importations reculent de 451 à 447 mille tonnes.
+Le taux d'autosuffisance gagne un point : de 35 à 36 pour cent. Il atteint 37,3 pour cent avec le scénario tout en bas-fonds.
+L'effet reste modeste, car les deux riz ne se remplacent pas parfaitement : un kilo de riz local en plus ne chasse pas un kilo de riz importé. Une partie du gain passe par la baisse du prix du riz local.
+
+[15:39]  25. Le bien-être : qui gagne, qui perd ?
+
+Le modèle d'équilibre partiel permet de dire qui gagne et qui perd. Voici, pour la phase un, les gains et les pertes sur vingt ans, ramenés à leur valeur d'aujourd'hui.
+Les consommateurs gagnent 49,1 milliards de francs : ils paient moins cher le riz et les légumes.
+Les producteurs déjà en place perdent 47,3 milliards : ils vendent moins cher, et un peu moins.
+Les exploitants des périmètres nouveaux gagnent 24,8 milliards. L'État perd un peu de droits de porte, parce qu'on importe moins de riz.
+Au total, 25,7 milliards d'avantages. Retenons l'essentiel : le gain des consommateurs est presque entièrement un transfert venu des producteurs en place. Le gain net vient des périmètres.
+
+[16:31]  26. Mesurer le gain des consommateurs : le trapèze
+
+Comment mesure-t-on le gain des consommateurs ? Par une surface, sous la droite de demande : un trapèze.
+Le consommateur gagne la baisse du prix sur tout ce qu'il achetait déjà, et la moitié de cette baisse sur ce qu'il achète en plus. D'où la formule : la baisse du prix, multipliée par la moyenne des quantités avant et après.
+Pour les légumes, la dixième année, en année normale : le prix baisse de 23,3 francs, la quantité moyenne est de 225 mille tonnes. Le gain est de 5227 millions de francs.
+Le modèle fait ce calcul pour chaque produit, chaque année et chaque état du climat, en tenant compte des effets croisés.
+
+[17:17]  27. Des gains annuels à la valeur actuelle nette
+
+Chaque année, on additionne les gains et les pertes des quatre agents : ce sont les avantages du programme. On en retire les coûts : études, travaux, entretien, renouvellement.
+La dixième année, par exemple : 3260 millions d'avantages, 735 millions de coûts, donc un flux net de 2525 millions.
+Sur vingt ans, le profil est celui de tout investissement : des dépenses au début, pendant les études et les travaux, puis des flux positifs, sauf les années de renouvellement des équipements.
+On actualise ces flux au taux de six pour cent. La valeur actuelle nette de la phase un est de moins 8719 millions de francs, et son taux de rentabilité économique de 1,1 pour cent.
+
+[18:05]  28. Le verdict : comparer les scénarios
+
+Le verdict. Aucun scénario n'atteint le seuil de rentabilité de six pour cent.
+Le scénario tout en bas-fonds est le meilleur, avec 5,3 pour cent. La phase un atteint 1,1 pour cent. Le tout-irrigation et la cible nationale ont un taux négatif.
+
+[18:26]  29. Trois modèles, un même verdict
+
+Ce modèle est le troisième appliqué à la même question. Comparons les taux de rentabilité.
+Pour la phase un : 0,4 pour cent avec la programmation mathématique, 1,1 avec l'équilibre partiel, moins 0,2 avec l'équilibre général.
+Pour le scénario tout en bas-fonds : 4,9, 5,3 et 5,7 pour cent. Pour le tout-irrigation, les trois taux sont négatifs.
+Les chiffres diffèrent un peu, car chaque modèle voit des mécanismes différents. Mais le classement est le même : trois méthodes indépendantes, une même conclusion.
+
+[19:06]  30. Et si les hypothèses changeaient ?
+
+Reste à éprouver ces résultats. Vingt-trois chocs sont appliqués un par un.
+Ce qui compte le plus, ce sont les rendements et les coûts. Avec des rendements supérieurs de vingt pour cent, la phase un atteint 7,3 pour cent ; avec des rendements inférieurs de vingt pour cent, moins 9,4 pour cent.
+Les hypothèses propres à ce modèle pèsent beaucoup moins : une demande deux fois moins élastique ne fait passer le taux que de 1,1 à 0,6 pour cent.
+Enfin, cinq cents tirages aléatoires font varier tous les paramètres ensemble. La valeur actuelle nette de la phase un est négative dans 99,6 pour cent des cas ; celle du scénario bas-fonds, dans 89 pour cent.
+
+[19:52]  31. Cinq idées à retenir
+
+Retenons cinq idées. Un : un marché, c'est une offre, une demande, et un prix qui les met d'accord.
+Deux : les élasticités, transformées en pentes, donnent la force des réactions.
+Trois : la complémentarité dit que le prix est libre, ou bien que l'on échange avec l'extérieur, jamais les deux à la fois.
+Quatre : on calibre le modèle pour qu'il reproduise les prix observés, avant de simuler.
+Cinq : le modèle dit qui gagne et qui perd ; la somme, actualisée, donne le verdict.
+Le didacticiel, le classeur Excel et le programme GAMS qui accompagnent cette vidéo permettent de tout refaire, pas à pas. Merci de votre attention.

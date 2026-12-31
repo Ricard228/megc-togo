@@ -1,0 +1,219 @@
+﻿Construire un modèle de programmation mathématique agricole : des données au taux de rentabilité
+Kossi Nevame AGBENU
+Texte du commentaire de la vidéo, diapositive par diapositive
+
+[0:00]  1. Construire un modèle de programmation mathématique agricole
+
+Bonjour et bienvenue. Dans cette vidéo, nous allons construire, pas à pas, un modèle de programmation mathématique du secteur agricole.
+Nous travaillerons sur un cas réel : le modèle PROMAT-IRRIG, qui évalue les actions d'irrigation du Programme de modernisation de l'agriculture au Togo.
+Des données jusqu'au taux de rentabilité, chaque étape, chaque équation et chaque chiffre seront expliqués.
+
+[0:29]  2. Vos trois guides
+
+Trois guides nous accompagnent. Awa, économiste, explique chaque étape.
+Koffi, agriculteur, pose la question que le modèle doit résoudre : que cultiver, et où ?
+Et le solveur, notre robot, cherche la meilleure réponse parmi toutes les réponses possibles.
+
+[0:51]  3. L’irrigation rapporte-t-elle plus qu’elle ne coûte ?
+
+La première phase du programme prévoit d'aménager 6000 hectares de bas-fonds et 1200 hectares en irrigation à maîtrise totale, pour un investissement d'environ 30,3 milliards de francs CFA.
+Un hectare de bas-fond aménagé coûte 2,1 millions de francs ; un hectare irrigué, 14,6 millions.
+La question est simple : ce que ces aménagements rapportent à l'économie dépasse-t-il ce qu'ils coûtent ?
+Pour y répondre, on compare l'agriculture avec le programme et sans le programme, année après année, pendant vingt ans. Il nous faut donc un modèle capable de dire ce que les agriculteurs produiront dans chaque cas.
+
+[1:32]  4. L’idée : choisir le meilleur assolement sous contraintes
+
+Un modèle de programmation mathématique a toujours trois ingrédients.
+Les variables : ce que l'on cherche. Ici, les superficies, c'est-à-dire le nombre d'hectares de chaque culture, dans chaque région, pour chaque système de production et chaque saison.
+L'objectif : ce que l'on veut rendre le plus grand possible. Ici, le surplus économique : les recettes, moins les charges, moins le travail.
+Les contraintes : ce que l'on ne peut pas dépasser. La terre, l'eau, les superficies aménagées, le budget.
+Le solveur cherche les superficies qui donnent le plus grand surplus, tout en respectant toutes les contraintes.
+
+[2:18]  5. Les ensembles : de quoi parle le modèle
+
+Avant les chiffres, les ensembles. Ce sont les listes sur lesquelles tout le modèle est construit.
+Cinq régions, de la Maritime aux Savanes. Cinq cultures : le riz, le maïs, le sorgho, le soja et les légumes.
+Quatre systèmes de production : le pluvial, le bas-fond traditionnel, le bas-fond aménagé et l'irrigation à maîtrise totale. Deux saisons, et trois états du climat.
+Une activité, c'est une culture, dans un système, à une saison. Le modèle en compte 14 : par exemple, les légumes de contre-saison sur périmètre irrigué.
+
+[3:01]  6. Les données : chacune a une source et un statut
+
+Un modèle vaut ce que valent ses données. Dans le programme, chaque valeur porte un statut.
+V : la valeur a été lue dans sa source primaire. Par exemple, le rendement du riz irrigué, 4,5 tonnes par hectare, vient d'une étude du périmètre de Kovié.
+S : elle vient d'une source secondaire, comme le prix du maïs, 180 francs le kilo.
+D : elle est dérivée par calcul. Le riz de bas-fond aménagé donne 3,69 tonnes : le rendement traditionnel, plus le gain d'une tonne observé sur le terrain.
+H : c'est une hypothèse, comme les dix tonnes de légumes à l'hectare. Une hypothèse n'est pas une faute, à condition de la signaler et de la tester.
+
+[3:51]  7. Le climat : trois années possibles, un rendement espéré
+
+L'agriculture pluviale dépend de la pluie. Le modèle retient trois états du climat : une année sèche, une année sur quatre ; une année normale, une année sur deux ; une année humide, une année sur quatre.
+En année sèche, le rendement pluvial tombe à 86 pour cent de la normale. Sur un périmètre irrigué, il reste à 97 pour cent : l'irrigation protège de la sécheresse.
+Le rendement espéré est la moyenne des trois états, pondérée par leur probabilité. Pour le maïs pluvial : 1,06 tonne en année sèche, 1,23 en année normale, 1,42 en année humide, soit 1,24 tonne en moyenne.
+
+[4:35]  8. La marge par hectare : la brique de base
+
+La brique de base du modèle est la marge d'un hectare : le prix multiplié par le rendement espéré, moins les charges, moins le travail.
+Le travail est compté à son coût pour l'économie : 1312 francs par jour, soit les trois quarts du salaire agricole.
+Prenons le riz de bas-fond aménagé. 160 francs le kilo, fois 3,63 tonnes : 580 mille francs de produit. On retire 204 mille francs de charges et 201 mille francs de travail. Il reste 176 mille francs par hectare.
+Les autres activités se calculent de la même façon. Les légumes irrigués de contre-saison dépassent tout : 1,56 million de francs par hectare.
+Et le riz pluvial strict a une marge négative : aux prix économiques, il ne paie pas le travail qu'il demande.
+
+[5:30]  9. Premier essai : le modèle naïf se spécialise
+
+Faisons un premier essai. On demande au solveur de répartir la terre pluviale pour obtenir la plus grande marge, sans autre précaution.
+Le résultat est spectaculaire : le maïs et le sorgho disparaissent, et toute la terre passe au soja, la culture dont la marge est la plus forte.
+Sur le papier, la marge totale passe de 102 à 169 milliards de francs. Mais aucun agriculteur ne fait cela.
+C'est le défaut bien connu des modèles linéaires : ils se spécialisent à l'excès. Tel quel, le modèle ne reproduit pas la réalité qu'il doit ensuite simuler.
+
+[6:10]  10. Ce que le modèle naïf ne voit pas
+
+Pourquoi les agriculteurs ne se spécialisent-ils pas ? Parce qu'ils tiennent compte de choses que nos données ne mesurent pas.
+Le risque : on ne mise pas tout sur une seule culture. L'autoconsommation : le maïs nourrit la famille. Les rotations et la qualité inégale des terres. Le travail, rare aux périodes de pointe.
+Tous ces éléments agissent comme des coûts cachés, qui augmentent quand une culture s'étend.
+La programmation mathématique positive, proposée par Howitt en 1995, part d'une idée simple : puisque les agriculteurs ont choisi les superficies observées, ces superficies révèlent les coûts cachés. Il suffit de les faire parler.
+
+[6:56]  11. Calibrage, phase 1 : les valeurs duales
+
+Phase un. On résout encore le modèle linéaire, mais en ajoutant une contrainte par culture : la superficie ne peut pas dépasser la superficie observée, à un dix-millième près.
+Le solveur donne alors, pour chaque contrainte, une valeur duale, notée lambda. C'est ce que rapporterait un hectare de plus de cette culture si la contrainte se relâchait.
+Dans les Savanes, lambda vaut 62 mille francs pour le soja et 9 mille francs pour le sorgho. Pour le maïs, il vaut zéro : c'est la culture la moins rentable des trois, celle qui fixe la valeur de la terre, 52 mille francs par hectare.
+Lambda mesure exactement le coût caché que nous cherchions.
+
+[7:41]  12. Calibrage, phase 2 : un coût caché croissant
+
+Phase deux. On retire les contraintes de calibrage, et on les remplace par un coût caché, ajouté à l'objectif.
+Ce coût est quadratique : il augmente plus vite que la superficie. Son coût marginal vaut lambda, multiplié par deux fois la superficie rapportée à la superficie observée, moins un.
+Quand la superficie est égale à la superficie observée, le coût marginal vaut exactement lambda. Si la culture s'étend, chaque hectare de plus coûte davantage ; si elle recule, il coûte moins.
+Le modèle n'est plus linéaire : il a maintenant une raison de ne pas se spécialiser.
+
+[8:23]  13. Vérifier : la référence est reproduite
+
+Vérifions. À l'optimum, pour chaque culture, la recette d'un hectare doit être égale à la somme de trois termes : le coût visible, le coût caché et la rente de la terre.
+Soja des Savanes : recette, 254 mille francs. Coût visible, 140. Coût caché, 62. Rente de la terre, 52. Le compte est bon.
+Et le modèle calibré redonne exactement les superficies observées : l'écart maximal est nul.
+C'est le contrôle à faire avant toute simulation.
+
+[9:02]  14. Le modèle de simulation : six familles de contraintes
+
+Le modèle de simulation garde l'objectif calibré et ajoute les aménagements. Ses contraintes se rangent en six familles.
+Les terres pluviales : la somme des cultures ne dépasse pas la terre disponible, diminuée des hectares convertis à l'irrigation.
+Les bas-fonds : aménager un hectare retire un demi-hectare de riz traditionnel, car la moitié des bas-fonds visés est déjà cultivée.
+Les terres aménagées : à chaque saison, on cultive au plus 80 pour cent des hectares équipés ; et en contre-saison, seulement 30 pour cent des bas-fonds.
+L'eau : chaque hectare irrigué reçoit 9000 mètres cubes en contre-saison. Le riz en demande 12000, les légumes 5500.
+Enfin, les périmètres existants restent rizicoles, et le coût des aménagements ne dépasse pas le budget.
+
+[9:56]  15. Les légumes : quand l’offre monte, le prix baisse
+
+Dernier ingrédient : le marché des légumes. Le riz et le maïs se vendent à un prix donné. Mais le marché des légumes est étroit : cent cinquante mille tonnes par an.
+Si les périmètres en produisent beaucoup, le prix baisse. Le modèle le représente par une droite de demande : le prix égale alpha, moins bêta fois la quantité.
+Avec une élasticité de moins 0,7, alpha vaut 576 et bêta 2,26. À cent cinquante mille tonnes, on retrouve bien le prix observé : 237 francs le kilo.
+L'objectif du modèle devient alors le surplus économique : ce que gagnent les producteurs, plus ce que gagnent les consommateurs. Les consommateurs profitent de la baisse du prix ; les producteurs, eux, y perdent une partie de leurs recettes.
+
+[10:49]  16. Dans GAMS : le programme
+
+Passons à la pratique. Voici le programme, ouvert dans GAMS Studio. Il suit exactement les étapes que nous venons de voir.
+Il commence par les ensembles, déclarés par le mot Sets : les régions, les cultures, les systèmes, les saisons et les états du climat.
+Viennent ensuite les données, les variables, les équations, puis les instructions de résolution. On lance le calcul avec la flèche verte, ou la touche F neuf.
+
+[11:22]  17. Dans GAMS : l’exécution
+
+On lance. Le journal défile. GAMS compile le programme, génère chaque modèle et appelle le solveur : CPLEX pour les modèles linéaires, CONOPT pour le modèle de simulation.
+En quarante secondes environ, il enchaîne 1582 résolutions : le modèle naïf, le calibrage, les six scénarios, les analyses de sensibilité et les cinq cents tirages aléatoires.
+La dernière ligne, Normal completion, confirme que tout s'est bien passé.
+
+[11:55]  18. Dans GAMS : lire le listing
+
+GAMS écrit tout dans un fichier appelé listing. Après chaque résolution, on lit d'abord deux lignes.
+Solver status un : le solveur a terminé normalement. Model status un : la solution est optimale.
+Juste en dessous, les tableaux demandés par l'instruction display. Ici, le modèle naïf : on retrouve la terre des cinq régions passée entièrement au soja.
+
+[12:24]  19. Dans GAMS : la synthèse des scénarios
+
+À la fin du listing, le tableau de synthèse donne une ligne par scénario.
+On y lit les superficies aménagées, l'investissement, l'avantage annuel, la valeur actuelle nette à trois taux, le taux de rentabilité et le ratio avantages-coûts.
+Le tableau suivant ramène ces résultats à l'hectare aménagé. Nous allons maintenant expliquer d'où vient chacun de ces chiffres.
+
+[12:51]  20. Dans GAMS : le fichier de résultats
+
+GAMS enregistre aussi tous les résultats dans un fichier G D X, que le logiciel ouvre comme un tableur.
+À gauche, la liste de tous les symboles du modèle. À droite, le symbole choisi : ici, l'assolement de chaque scénario, par région, culture, système et saison.
+On peut filtrer, trier, croiser les dimensions, et exporter le tout vers Excel.
+
+[13:19]  21. Exercice : le prix du maïs monte de 5 %
+
+Faisons un exercice avec le modèle calibré. Le prix du maïs monte de cinq pour cent.
+Cette fois, pas de bascule totale : le maïs gagne du terrain sur le sorgho et le soja. La superficie de maïs augmente de 21 pour cent, celle du sorgho recule de 42 pour cent.
+Mais attention : cinq pour cent de prix en plus, et un cinquième de superficie en plus, c'est beaucoup trop. Cela correspond à une élasticité de 4, alors que les estimations de terrain sont de l'ordre de zéro virgule deux.
+C'est une limite connue de la méthode : le calibrage standard reproduit l'année de référence, mais il ne règle pas la force des réactions. Voilà pourquoi, dans cette étude, les prix des cultures pluviales ne varient pas d'un scénario à l'autre.
+
+[14:11]  22. Six scénarios à comparer
+
+Le modèle est prêt. On lui soumet six scénarios.
+La référence, sans programme. La phase un : 6000 hectares de bas-fonds et 1200 hectares irrigués. La cible nationale, bien plus ambitieuse, qui coûte 101 milliards.
+Puis trois variantes qui dépensent exactement le budget de la phase un : tout en bas-fonds, soit 14157 hectares ; tout en irrigation, soit 2083 hectares seulement ; et un scénario où le solveur choisit lui-même la répartition.
+Laissé libre, le solveur choisit tout en bas-fonds.
+
+[14:50]  23. Ce que le modèle répond : productions et prix
+
+Que répond le modèle ? Avec la phase un, la production de riz paddy augmente de 9 mille tonnes, et celle de légumes de 21 mille tonnes.
+Le scénario tout en bas-fonds fait mieux pour le riz : 22 mille tonnes de plus.
+Mais regardez le prix des légumes. De 237 francs le kilo, il descend à 190 francs avec la phase un, et à 104 francs avec la cible nationale : le marché est saturé.
+C'est le résultat central : plus on aménage, plus les légumes se vendent mal, et moins chaque hectare supplémentaire rapporte.
+
+[15:29]  24. Les prix implicites : ce que vaut une ressource rare
+
+Le solveur ne donne pas seulement des quantités. Pour chaque contrainte, il donne une valeur duale : ce que gagnerait l'objectif avec une unité de ressource en plus. C'est le prix implicite de la ressource.
+Un hectare de bas-fond aménagé, cultivable en contre-saison, vaut 1112 mille francs par an dans la situation de référence. Avec la phase un, 749. Avec la cible nationale, 87 seulement : les légumes ne paient plus.
+Sur les périmètres existants, l'eau de contre-saison vaut 283 francs le mètre cube en référence, et 199 francs avec la phase un.
+La terre pluviale, elle, vaut entre 42 et 68 mille francs par hectare selon la région, quel que soit le scénario.
+Ces prix implicites guident le décideur : un prix qui s'effondre signale une ressource qui n'est plus rare.
+
+[16:26]  25. L’avantage annuel : avec le programme, moins sans
+
+L'avantage annuel du programme est la différence de surplus économique entre le scénario et la référence, une fois les aménagements en pleine production.
+Pour la phase un : 3154 millions de francs par an. Pour le scénario tout en bas-fonds : 3976 millions.
+Qui en profite ? Avec la phase un, les consommateurs de légumes gagnent 7524 millions grâce à la baisse du prix.
+L'ensemble des producteurs, lui, perd 4370 millions : ce qu'il gagne en volume ne compense pas ce qu'il perd en prix.
+
+[17:04]  26. De l’avantage annuel aux flux sur vingt ans
+
+Un avantage annuel ne suffit pas : il faut le placer dans le temps. Voici les flux nets de la phase un sur vingt ans.
+L'année un, les études : 6298 millions. Les travaux, retardés d'un an, tombent les années trois et quatre : environ douze milliards chaque année.
+Puis les avantages montent en puissance : un quart la première année de production, et la totalité à partir de l'année sept. L'entretien coûte 735 millions par an.
+Les années treize et quatorze, il faut renouveler les équipements d'irrigation : le flux redevient négatif. Il remonte ensuite jusqu'à l'année vingt.
+
+[17:46]  27. Actualiser : la valeur actuelle nette
+
+Un franc reçu dans dix ans vaut moins qu'un franc reçu aujourd'hui. On actualise donc chaque flux : on le divise par un plus le taux, élevé à la puissance du nombre d'années.
+Au taux de six pour cent, un franc de l'année dix ne vaut plus que 0,56 franc. Le flux net de l'année dix, 2419 millions, compte donc pour 1351 millions.
+La valeur actuelle nette est la somme de tous les flux actualisés. Pour la phase un, elle est négative : moins 9740 millions de francs à six pour cent.
+Autrement dit, sur vingt ans, le programme coûte plus qu'il ne rapporte.
+
+[18:29]  28. Le taux de rentabilité, trouvé par dichotomie
+
+Le taux de rentabilité économique est le taux d'actualisation qui annule la valeur actuelle nette. Il n'a pas de formule : on le cherche par dichotomie.
+On part d'un intervalle très large, de moins quatre-vingt-dix à plus deux cents pour cent. On essaie le milieu : cinquante-cinq pour cent. La valeur actuelle nette est négative, donc le taux cherché est plus bas.
+On garde la moitié inférieure, et on recommence : à chaque essai, l'intervalle est divisé par deux.
+Après soixante essais, l'intervalle est minuscule. Pour la phase un, le taux de rentabilité est de 0,4 pour cent, très loin du seuil de six pour cent.
+
+[19:13]  29. Le verdict : comparer les scénarios
+
+Voici le verdict. Aucun scénario n'atteint le seuil de six pour cent.
+Le scénario tout en bas-fonds s'en approche : 4,9 pour cent. La phase un, qui mêle bas-fonds et irrigation, atteint 0,4 pour cent. Le tout-irrigation et la cible nationale sont nettement négatifs.
+La leçon est claire : à budget égal, les bas-fonds, moins chers à l'hectare, rapportent davantage que l'irrigation à maîtrise totale.
+
+[19:45]  30. Et si les hypothèses changeaient ?
+
+Ces résultats dépendent des hypothèses. On les met donc à l'épreuve, de deux façons.
+D'abord, dix-huit chocs, un par un. Si les rendements des périmètres dépassent de vingt pour cent les prévisions, la phase un atteint 6,3 pour cent. S'ils sont inférieurs de vingt pour cent, le taux tombe à moins 9,8 pour cent.
+Ensuite, cinq cents tirages aléatoires, où les coûts, les rendements, les prix et les délais varient tous ensemble.
+La valeur actuelle nette de la phase un est négative dans 99,8 pour cent des tirages ; celle du scénario bas-fonds, dans 92 pour cent. La conclusion est donc robuste.
+
+[20:29]  31. Cinq idées à retenir
+
+Retenons cinq idées. Un : un modèle de programmation mathématique, c'est des variables, un objectif et des contraintes.
+Deux : la marge par hectare est la brique de base, et chaque donnée a une source et un statut.
+Trois : calibrer, c'est faire révéler aux superficies observées leurs coûts cachés.
+Quatre : les valeurs duales donnent le prix des ressources rares.
+Cinq : on valide avant de simuler, et on conclut avec la valeur actuelle nette, le taux de rentabilité et l'analyse de l'incertitude.
+Le didacticiel, le classeur Excel et le programme GAMS qui accompagnent cette vidéo permettent de tout refaire, pas à pas. Merci de votre attention.

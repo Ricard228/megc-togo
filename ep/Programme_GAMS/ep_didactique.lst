@@ -1,0 +1,2069 @@
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 21:14:46 Page 1
+PROMAT-EP, version didactique : construire pas a pas un modele d equilibre partiel multi-marches
+C o m p i l a t i o n
+
+
+   2   
+      PROGRAMME DIDACTIQUE - Auteur : Kossi Nevame AGBENU
+      C est le modele de l article, sans aucun changement dans ses equations ni dans ses
+      donnees. On y a ajoute quatre etapes pedagogiques, reperees par des lettres :
+        A. un mini-modele a UN seul marche (les legumes), pour comprendre la
+           complementarite : un prix libre entre un plancher et un plafond
+        B. le passage des elasticites aux pentes, verifie sur deux cellules
+        C. le marche des legumes de l annee 10 decompose : offre, demande, prix, et le
+           gain des consommateurs recalcule par la regle du trapeze
+        D. le tableau des flux par agent, annee par annee, et la dichotomie du taux de
+           rentabilite
+      Lire le didacticiel en parallele : chaque etape y est expliquee, chiffres a l appui.
+       
+      Modele d equilibre partiel multi-marches des produits vivriers du Togo, ecrit comme
+      un probleme de complementarite mixte (MCP) et resolu par PATH. Il evalue ex ante les
+      actions d irrigation du Programme de Modernisation de l Agriculture au Togo
+      (ProMAT 2025-2034).
+       
+      Etapes du programme
+        1. Donnees : 6 produits, 3 etats climatiques, 20 annees, 2 systemes amenages
+        2. Calibrage : un systeme carre fixe les constantes de la demande pour que le
+           modele reproduise en esperance les prix et les quantites observes
+        3. Modele : demande et offre lineaires a effets croises symetriques, anticipations
+           rationnelles des producteurs, bandes de prix a l importation et a l exportation,
+           riz importe substitut imparfait du riz local, assolement des perimetres choisi
+           par les exploitants (analyse d activites)
+        4. Scenarios : REF, P1, BF, IR, CN ; resolution annee par annee sur 20 ans
+        5. Bien-etre par agent, analyse couts-avantages : VAN, TRE, ratio avantages-couts
+        6. Sensibilite (23 chocs) et simulations de Monte-Carlo (500 tirages)
+       
+      Unites : quantites en 1000 t ; superficies en 1000 ha ; prix en FCFA/kg ; charges et
+      rentes en 1000 FCFA/ha ; valeurs en millions de FCFA ; eau en 1000 m3/ha.
+      Le riz est compte en equivalent paddy (1 kg de riz usine = 1/0,62 kg de paddy).
+       
+      Les donnees techniques des amenagements et leurs couts sont ceux du modele sectoriel
+      PROMAT-IRRIG (promat_irrig.gms). Sources : voir la section 4 de l article.
+  40   
+  43  option limRow = 0, limCol = 0, solPrint = off, decimals = 3, mcp = path;
+  44   
+  45  * ----------------------------------------------------------------------------
+  46  * 1. ENSEMBLES
+  47  * ----------------------------------------------------------------------------
+  48  Sets
+  49     i     'produits'
+  50           / rizl 'riz local (paddy)', rizm 'riz importe (equivalent paddy)',
+  51             mais, sorgho, soja, leg 'legumes (tomate, oignon, piment)' /
+  52     e(i)  'produits a prix endogene'                     / rizl, mais, sorgho, leg /
+  53     b(i)  'produits echangeables entre deux prix de parite' / mais, sorgho, leg /
+  54     o(i)  'produits offerts par les producteurs en place' / rizl, mais, sorgho, soja, leg /
+  55     r     'regions economiques (pour les ecarts regionaux de prix)'
+  56           / MAR 'Maritime', PLA 'Plateaux', CEN 'Centrale', KAR 'Kara', SAV 'Savanes' /
+  57     n     'systemes amenages par le programme'
+  58           / bfa 'bas-fond amenage', irr 'irrigation a maitrise totale' /
+  59     s     'saisons'                       / hiv 'saison des pluies', cs 'contre-saison' /
+  60     k     'etats climatiques'             / sec 'annee seche', nor 'annee normale', hum 'annee humide' /
+  61     a(i,n,s) 'activites possibles sur les amenagements'
+  62           / rizl.bfa.hiv, (leg,mais).bfa.cs, (rizl,mais).irr.hiv, (rizl,mais,leg).irr.cs /
+  63     sc    'scenarios'
+  64           / REF 'sans programme'
+  65             P1  'phase 1 : 1 200 ha irrigues + 6 000 ha de bas-fonds'
+  66             BF  'budget de P1 entierement en bas-fonds'
+  67             IR  'budget de P1 entierement en irrigation'
+  68             CN  'cible nationale : 6 000 ha irrigues + 6 500 ha de bas-fonds' /
+  69     sx(sc) 'scenarios avec programme'      / P1, BF, IR, CN /
+  70     y     'annees'                         / y1*y20 /
+  71     dr    'taux d actualisation'           / t06 '6 %', t10 '10 %', t12 '12 %' /
+  72     u     'jeux de parametres'             / base, s1*s23, n1*n500 /
+  73     us(u) 'analyses de sensibilite'        / s1*s23 /
+  74     un(u) 'tirages de Monte-Carlo'         / n1*n500 /
+  75     it    'iterations de la dichotomie du TRE' / it1*it60 /
+  76     ag    'agents'
+  77           / cons 'consommateurs', prod 'producteurs en place', peri 'exploitants des perimetres',
+  78             etat 'Etat : recettes de porte sur le riz' /
+  79     scu(u,sc) 'scenarios resolus pour chaque jeu de parametres' ;
+  80   
+  81  Alias (i,j), (o,oo), (k,kk), (y,yy), (e,ee);
+  82   
+  83  Set ulab(us) 'libelle des chocs de sensibilite'
+  84     / s1  'cout d investissement + 30 %'
+  85       s2  'cout d investissement + 57 % (derive observee en basse vallee du Mono)'
+  86       s3  'cout d investissement - 30 %'
+  87       s4  'rendements des systemes amenages - 20 %'
+  88       s5  'rendements des systemes amenages + 20 %'
+  89       s6  'taux de mise en valeur de 60 % au lieu de 80 %'
+  90       s7  'retard supplementaire de 2 ans des travaux'
+  91       s8  'travail valorise au salaire de marche'
+  92       s9  'secheresses deux fois plus frequentes'
+  93       s10 'bas-fonds deja cultives a 100 %'
+  94       s11 'demande deux fois moins elastique'
+  95       s12 'demande 1,5 fois plus elastique'
+  96       s13 'offre des producteurs en place rigide'
+  97       s14 'offre des producteurs en place deux fois plus elastique'
+  98       s15 'marche sans croissance'
+  99       s16 'croissance du marche reduite d un point'
+ 100       s17 'prix mondial du riz + 20 %'
+ 101       s18 'prix mondial du riz - 20 %'
+ 102       s19 'droits de porte sur le riz portes a 35 %'
+ 103       s20 'debouche regional des legumes (prix plancher a - 10 %)'
+ 104       s21 'riz local substitut parfait du riz importe (prix du riz fixe)'
+ 105       s22 'hypotheses du modele sectoriel : offre rigide, marche statique, riz a prix fixe'
+ 106       s23 'riz local et riz importe non substituables' / ;
+ 107   
+ 108  scu('base',sc) = yes;
+ 109  scu(us,sc)$(not sameas(sc,'CN')) = yes;
+ 110  scu(un,sc)$(sameas(sc,'REF') or sameas(sc,'P1') or sameas(sc,'BF')) = yes;
+ 111   
+ 112  * ----------------------------------------------------------------------------
+ 113  * 2. DONNEES
+ 114  * ----------------------------------------------------------------------------
+ 115  * --- 2.1 Marches : situation de reference (esperance sur les etats climatiques)
+ 116  Scalar milr 'rendement a l usinage du paddy' / 0.62 / ;
+ 117   
+ 118  * Statuts : [V] lu dans la source primaire, [S] source secondaire, [D] derive par calcul, [H] hypothese (annexe C)
+ 119  Parameter q0(i) 'offre nationale esperee (1000 t) [D] reference du modele sectoriel, calee sur UEMOA-SIAR 2024-2025'
+ 120     / rizl 173.90, mais 1030.32, sorgho 328.06, soja 310.68, leg 150.00 / ;
+ 121  Parameter p0(i) 'prix bord-champ ou equivalent (FCFA/kg) : [S] ANSAT 2022, planchers du soja ; riz importe et legumes [D]'
+ 122     / rizl 160, rizm 207, mais 180, sorgho 220, soja 223, leg 237 / ;
+ 123  Parameter d0(i) 'demande nationale esperee (1000 t)' ;
+ 124  d0(e)      = q0(e);
+ 125  d0('rizm') = 200/milr;             // 200 000 t de riz usine importees par an
+ 126  d0('soja') = 0.20*q0('soja');      // le reste de la recolte est exporte
+ 127   
+ 128  Table elaD(i,j) 'elasticites-prix de la demande [D] Lanie 2019 (QUAIDS, Togo), Kombate 2008 (riz local et importe)'
+ 129              rizl    rizm    mais    sorgho   soja    leg
+ 130     rizl    -1.29    0.91
+ 131     rizm            -0.77    0.05
+ 132     mais                    -0.93    0.10
+ 133     sorgho                          -0.42
+ 134     soja                                     -0.75
+ 135     leg                                              -0.70 ;
+ 136   
+ 137  Table elaS(i,j) 'elasticites-prix de l offre des producteurs en place [S] estimations regionales ; soja, legumes, croisees [H]'
+ 138              rizl    mais    sorgho   soja    leg
+ 139     rizl     0.23
+ 140     mais             0.20   -0.05    -0.05
+ 141     sorgho                   0.20
+ 142     soja                              0.30
+ 143     leg                                       0.30 ;
+ 144   
+ 145  Parameter
+ 146     elaY(i) 'elasticite-revenu de la demande [V] Lanie 2019'
+ 147             / rizl 0.37, rizm 0.37, mais 0.33, sorgho 0.33, soja 0.30, leg 0.49 /
+ 148     gr(i)   'croissance annuelle du marche' ;
+ 149  Scalars
+ 150     gpop 'croissance demographique annuelle [S] recensements 2010 et 2022'  / 0.023 /
+ 151     ginc 'croissance annuelle du revenu par habitant [D] WDI 2015-2024' / 0.030 / ;
+ 152  gr(i) = gpop + elaY(i)*ginc;
+ 153   
+ 154  Parameter
+ 155     pmM(b) 'prix de parite a l importation, en multiple du prix de reference' / mais 1.30, sorgho 1.35, leg 1.40 /
+ 156     pxM(b) 'prix de parite a l exportation, en multiple du prix de reference' / mais 0.80, sorgho 0.75, leg 0.65 / ;
+ 157  Scalars
+ 158     cif0 'prix CAF du riz importe (FCFA/kg d equivalent paddy) [D] 296 x 0,62' / 183.5 /
+ 159     tau0 'droits et taxes de porte sur le riz (part du prix CAF)' / 0.13 / ;
+ 160   
+ 161  * --- 2.2 Climat
+ 162  Parameter prB(k) 'probabilite de reference des etats climatiques' / sec 0.25, nor 0.50, hum 0.25 / ;
+ 163  Parameter fN(k)  'coefficient national des recoltes pluviales [D] rendements du mais et du sorgho 1990-2015 (FAOSTAT)'
+ 164     / sec 0.86, nor 1.00, hum 1.15 / ;
+ 165  Parameter phi(i,k) 'recolte realisee en part de la recolte attendue' ;
+ 166  phi(o,k)     = fN(k)/sum(kk, prB(kk)*fN(kk));
+ 167  phi('leg',k) = 1;
+ 168   
+ 169  * --- 2.3 Amenagements : donnees techniques du modele sectoriel PROMAT-IRRIG
+ 170  Parameter ynor(i,n,s) 'rendement d annee normale (t/ha)'
+ 171     / rizl.bfa.hiv 3.69, leg.bfa.cs 8.00, mais.bfa.cs 1.80
+ 172       rizl.irr.hiv 4.50, rizl.irr.cs 4.50, mais.irr.hiv 2.60, mais.irr.cs 2.60, leg.irr.cs 10.00 / ;
+ 173  Table fk(n,s,k) 'coefficient de rendement des amenagements selon l etat climatique'
+ 174                sec    nor    hum
+ 175     bfa.hiv    0.93   1.00   1.00
+ 176     bfa.cs     0.86   1.00   1.00
+ 177     irr.hiv    0.97   1.00   1.00
+ 178     irr.cs     0.97   1.00   1.00 ;
+ 179  Parameter cst(i,n) 'charges hors main-d oeuvre (1000 FCFA/ha et par cycle)'
+ 180     / rizl.bfa 203.6, rizl.irr 335.5, mais.bfa 120.0, mais.irr 150.0, leg.bfa 350.0, leg.irr 400.0 / ;
+ 181  Parameter lab(i,n) 'travail (jours par ha et par cycle)'
+ 182     / rizl.bfa 153, rizl.irr 192, mais.bfa 95, mais.irr 100, leg.bfa 280, leg.irr 300 / ;
+ 183  Parameter wreq(i) 'besoin en eau de contre-saison (1000 m3/ha)' / rizl 12.0, mais 6.0, leg 5.5 / ;
+ 184  Table theta(n,s) 'part de la superficie amenagee cultivable par saison'
+ 185            hiv    cs
+ 186     bfa    1.00   0.30
+ 187     irr    1.00   1.00 ;
+ 188   
+ 189  Table Areg(sc,r,n) 'amenagements nouveaux par scenario et par region (1000 ha)'
+ 190                bfa     irr
+ 191     P1.PLA     1.500   0.800
+ 192     P1.KAR     2.000   0.200
+ 193     P1.SAV     2.500   0.200
+ 194     CN.MAR     0.500   0.400
+ 195     CN.PLA     1.500   1.200
+ 196     CN.CEN     1.500   0.200
+ 197     CN.KAR     1.500   1.200
+ 198     CN.SAV     1.500   3.000 ;
+ 199  Parameter Asc(sc,n) 'amenagements nouveaux par scenario (1000 ha)' ;
+ 200  Asc(sc,n) = sum(r, Areg(sc,r,n));
+ 201   
+ 202  Table pidx(r,i) 'indice regional des prix [D] prix de detail MAEP 2022-2024 (FAO-FPMA), moyenne ponderee = 1'
+ 203            rizl     mais     sorgho   soja    leg
+ 204     MAR    1.0463   1.0728   1.1268   1       1
+ 205     PLA    0.9792   0.9527   0.9868   1       1
+ 206     CEN    1.0022   1.0492   1.0290   1       1
+ 207     KAR    0.9812   1.0595   1.0506   1       1
+ 208     SAV    1.0022   0.9989   0.9519   1       1 ;
+ 209   
+ 210  Parameter
+ 211     inv(n)   'cout d investissement total (millions FCFA/ha)'           / bfa 2.142, irr 14.560 /
+ 212     std(n)   'dont etudes, payees la premiere annee'                    / bfa 0.656, irr 1.968 /
+ 213     omr(n)   'entretien annuel en part de l investissement'             / bfa 0.03,  irr 0.02 /
+ 214     rpl(n)   'renouvellement des equipements a 10 ans (millions FCFA/ha)' / bfa 0, irr 5.0 /
+ 215     rate(dr) 'taux d actualisation'                                     / t06 0.06, t10 0.10, t12 0.12 / ;
+ 216   
+ 217  Scalar budP1 'budget d investissement de P1 (millions FCFA)' ;
+ 218  budP1 = sum(n, 1000*inv(n)*Asc('P1',n));
+ 219  Asc('BF','bfa') = budP1/(1000*inv('bfa'));
+ 220  Asc('IR','irr') = budP1/(1000*inv('irr'));
+ 221  * BF et IR gardent la repartition regionale de P1
+ 222  Areg('BF',r,'bfa') = Areg('P1',r,'bfa');
+ 223  Areg('IR',r,'irr') = Areg('P1',r,'irr');
+ 224  Parameter wreg(sc,n,i) 'prix bord-champ des zones amenagees en part du prix national' ;
+ 225  wreg(sx,n,o)$sum(r, Areg(sx,r,n)) = sum(r, Areg(sx,r,n)*pidx(r,o))/sum(r, Areg(sx,r,n));
+ 226   
+ 227  * --- 2.4 Productions deplacees par les amenagements
+ 228  Parameter
+ 229     aplu(o)  'superficies pluviales (1000 ha)'  / rizl 70.77, mais 832.92, sorgho 350.12, soja 272.53 /
+ 230     yplu(o)  'rendement pluvial moyen (t/ha)'   / rizl 0.88,  mais 1.237,  sorgho 0.937,  soja 1.140 /
+ 231     cplu(o)  'charges pluviales hors travail (1000 FCFA/ha)' / rizl 79.1, mais 55, sorgho 20, soja 35 /
+ 232     lplu(o)  'travail pluvial (jours/ha)'       / rizl 87, mais 88, sorgho 88, soja 80 /
+ 233     shp(o)   'part de chaque culture dans les terres pluviales' ;
+ 234  shp(o) = aplu(o)/sum(oo, aplu(oo));
+ 235  Scalars
+ 236     ybft  'rendement moyen du riz de bas-fond traditionnel (t/ha)'    / 2.69 /
+ 237     cbft  'charges du riz de bas-fond traditionnel (1000 FCFA/ha)'    / 148.4 /
+ 238     lbft  'travail du riz de bas-fond traditionnel (jours/ha)'        / 110 /
+ 239     wage  'salaire agricole journalier (1000 FCFA/jour)'              / 1.75 /
+ 240     wsf0  'facteur de conversion du salaire (prix de reference)'      / 0.75 /
+ 241     utl0  'taux de mise en valeur des superficies equipees'           / 0.80 /
+ 242     duty  'dotation en eau de contre-saison (1000 m3/ha equipe)'      / 9.0 /
+ 243     dspb0 'part des bas-fonds amenages deja cultivee en riz traditionnel' / 0.5 / ;
+ 244   
+ 245  * --- 2.5 Pentes des courbes au point de reference (matrices symetriques)
+ 246  Parameters
+ 247     bD(i,j) 'pente de la demande : baisse de la demande de i pour 1 FCFA/kg de plus sur j'
+ 248     bS(i,j) 'pente de l offre : hausse de l offre de i pour 1 FCFA/kg de plus sur j' ;
+ 249  bD(i,i) = -elaD(i,i)*d0(i)/p0(i);
+ 250  bD(i,j)$(ord(i) < ord(j) and elaD(i,j)) = -elaD(i,j)*d0(i)/p0(j);
+ 251  bD(j,i)$(ord(i) < ord(j) and elaD(i,j)) = bD(i,j);
+ 252  bS(o,o) =  elaS(o,o)*q0(o)/p0(o);
+ 253  bS(o,oo)$(ord(o) < ord(oo) and elaS(o,oo)) = elaS(o,oo)*q0(o)/p0(oo);
+ 254  bS(oo,o)$(ord(o) < ord(oo) and elaS(o,oo)) = bS(o,oo);
+ 255   
+ 256  Parameter elaImp(i,j) 'elasticites impliquees par la symetrie (controle)' ;
+ 257  elaImp(i,j)$d0(i) = -bD(i,j)*p0(j)/d0(i);
+ 258  display "=== DONNEES : pentes et elasticites impliquees par la symetrie ===", bD, bS, elaImp, gr, phi, Asc, wreg;
+ 259   
+ 260  * ============================================================================
+ 261  * ETAPE B (didactique) : DES ELASTICITES AUX PENTES, VERIFICATION A LA MAIN
+ 262  * ============================================================================
+ 263  * pente = elasticite x quantite / prix. Exemple : legumes, 0,70 x 150 / 237 = 0,443
+ 264  * millier de tonnes de demande en moins par FCFA/kg de plus.
+ 265  Set vp 'verification des pentes' / elasticite, quantite, prix, pente / ;
+ 266  Parameter tabPente(i,j,vp) 'pentes de la demande recalculees (quantite en 1000 t, prix en FCFA/kg)' ;
+ 267  tabPente(i,i,'elasticite') = elaD(i,i);
+ 268  tabPente(i,i,'quantite')   = d0(i);
+ 269  tabPente(i,i,'prix')       = p0(i);
+ 270  tabPente(i,i,'pente')      = -elaD(i,i)*d0(i)/p0(i);
+ 271  tabPente('rizl','rizm','elasticite') = elaD('rizl','rizm');
+ 272  tabPente('rizl','rizm','quantite')   = d0('rizl');
+ 273  tabPente('rizl','rizm','prix')       = p0('rizm');
+ 274  tabPente('rizl','rizm','pente')      = -elaD('rizl','rizm')*d0('rizl')/p0('rizm');
+ 275  option tabPente:4:2:1;
+ 276  display "=== ETAPE B : DES ELASTICITES AUX PENTES ===", tabPente;
+ 277   
+ 278  * ============================================================================
+ 279  * ETAPE A (didactique) : UN SEUL MARCHE, POUR COMPRENDRE LA COMPLEMENTARITE
+ 280  * ============================================================================
+ 281  * Marche des legumes seul. Demande : D = 150 - 0,443 x (P - 237). Offre : 150 + choc.
+ 282  * Le prix est libre entre le plancher (parite d exportation, 65 % de 237 = 154,05) et
+ 283  * le plafond (parite d importation, 140 % de 237 = 331,8).
+ 284  *   - si le prix reste au-dessus du plancher, on n exporte rien ;
+ 285  *   - si le prix touche le plancher, l excedent part a l exportation.
+ 286  * C est une condition de complementarite : (P - plancher) x exportations = 0.
+ 287  Set ch 'chocs d offre du mini-modele' / c0 'aucun choc', c20 '+ 20 000 t', c40 '+ 40 000 t', c60 '+ 60 000 t', m60 '- 60 000 t' / ;
+ 288  Parameter dQ(ch) 'choc d offre (1000 t)' / c0 0, c20 20, c40 40, c60 60, m60 -60 / ;
+ 289  Scalars bL 'pente de la demande de legumes (1000 t par FCFA/kg)', choc 'choc courant (1000 t)' / 0 /
+ 290          pInf 'prix plancher (FCFA/kg)', pSup 'prix plafond (FCFA/kg)' ;
+ 291  bL = bD('leg','leg');  pInf = pxM('leg')*p0('leg');  pSup = pmM('leg')*p0('leg');
+ 292  Variable PL 'prix des legumes (FCFA/kg)' ;
+ 293  Positive Variables ML 'importations (1000 t)', XL 'exportations (1000 t)' ;
+ 294  Equations
+ 295     mMkt 'offre + importations - exportations = demande   _|_ prix'
+ 296     mImp 'prix au plus egal au plafond                    _|_ importations'
+ 297     mExp 'prix au moins egal au plancher                  _|_ exportations' ;
+ 298  mMkt..  q0('leg') + choc + ML - XL =e= d0('leg') - bL*(PL - p0('leg'));
+ 299  mImp..  pSup - PL =g= 0;
+ 300  mExp..  PL - pInf =g= 0;
+ 301  Model mini 'un marche, trois conditions de complementarite' / mMkt.PL, mImp.ML, mExp.XL / ;
+ 302  Set cm 'colonnes du mini-modele' / choc, prixLibre, prix, demande, exportations, importations, gainConso / ;
+ 303  Parameter tabMini(ch,cm) 'mini-modele : prix sans bornes, prix d equilibre, quantites (1000 t) et gain des consommateurs (millions FCFA)' ;
+ 304  PL.l = p0('leg');
+ 305  option limRow = 3, limCol = 3;
+ 306  loop(ch,
+ 307     choc = dQ(ch);
+ 308     solve mini using mcp;
+ 309     option limRow = 0, limCol = 0;
+ 310     tabMini(ch,'choc')         = dQ(ch);
+ 311     tabMini(ch,'prixLibre')    = p0('leg') - dQ(ch)/bL;
+ 312     tabMini(ch,'prix')         = PL.l;
+ 313     tabMini(ch,'demande')      = d0('leg') - bL*(PL.l - p0('leg'));
+ 314     tabMini(ch,'exportations') = XL.l;
+ 315     tabMini(ch,'importations') = ML.l;
+ 316  *  regle du trapeze : baisse du prix x moyenne des quantites avant et apres
+ 317     tabMini(ch,'gainConso')    = (p0('leg') - PL.l)*(d0('leg') + tabMini(ch,'demande'))/2;
+ 318  );
+ 319  option tabMini:2:1:1;
+ 320  display "=== ETAPE A : MINI-MODELE A UN MARCHE ===", bL, pInf, pSup, tabMini;
+ 321   
+ 322   
+ 323  * ----------------------------------------------------------------------------
+ 324  * 3. JEUX DE PARAMETRES : REFERENCE, SENSIBILITE, MONTE-CARLO
+ 325  * ----------------------------------------------------------------------------
+ 326  Parameters
+ 327     mInv(u)  'multiplicateur du cout d investissement'
+ 328     mYld(u)  'multiplicateur des rendements des systemes amenages'
+ 329     utlU(u)  'taux de mise en valeur'
+ 330     dlyU(u)  'retard des travaux (annees)'
+ 331     wsfU(u)  'facteur de conversion du salaire'
+ 332     dspU(u)  'part des bas-fonds deja cultivee'
+ 333     prU(u,k) 'probabilites des etats climatiques'
+ 334     mD(u)    'multiplicateur des pentes de la demande'
+ 335     mS(u)    'multiplicateur des pentes de l offre'
+ 336     eRl(u)   'multiplicateur de la pente propre de la demande de riz local'
+ 337     mX(u)    'multiplicateur de la substitution entre riz local et riz importe'
+ 338     gMul(u)  'multiplicateur de la croissance du marche'
+ 339     dG(u)    'ecart ajoute a la croissance du marche'
+ 340     mPw(u)   'multiplicateur du prix mondial du riz'
+ 341     tauU(u)  'droits de porte sur le riz'
+ 342     pxU(u,b) 'prix de parite a l exportation (multiple du prix de reference)' ;
+ 343   
+ 344  * le rapport de suivi d octobre 2026 indique 0 ha realise : un an de retard dans la reference
+ 345  mInv(u) = 1; mYld(u) = 1; utlU(u) = utl0; dlyU(u) = 1; wsfU(u) = wsf0; dspU(u) = dspb0; prU(u,k) = prB(k);
+ 346  mD(u) = 1; mS(u) = 1; eRl(u) = 1; mX(u) = 1; gMul(u) = 1; dG(u) = 0; mPw(u) = 1; tauU(u) = tau0; pxU(u,b) = pxM(b);
+ 347   
+ 348  mInv('s1') = 1.30;   mInv('s2') = 1.57;   mInv('s3') = 0.70;
+ 349  mYld('s4') = 0.80;   mYld('s5') = 1.20;   utlU('s6') = 0.60;   dlyU('s7') = 3;   wsfU('s8') = 1.00;
+ 350  prU('s9','sec') = 0.50; prU('s9','nor') = 0.35; prU('s9','hum') = 0.15;
+ 351  dspU('s10') = 1.00;
+ 352  mD('s11') = 0.50;    mD('s12') = 1.50;    mS('s13') = 0;       mS('s14') = 2.00;
+ 353  gMul('s15') = 0;     dG('s16') = -0.01;   mPw('s17') = 1.20;   mPw('s18') = 0.80;
+ 354  tauU('s19') = 0.35;  pxU('s20','leg') = 0.90;
+ 355  eRl('s21') = 500;
+ 356  mS('s22') = 0;       gMul('s22') = 0;     eRl('s22') = 500;
+ 357  mX('s23') = 0;
+ 358   
+ 359  * loi triangulaire (minimum, mode, maximum) par inversion de la fonction de repartition
+ 360  $macro tri(a1,m1,b1,w) ((a1 + sqrt(w*(b1-a1)*(m1-a1)))$(w < (m1-a1)/(b1-a1)) + (b1 - sqrt((1-w)*(b1-a1)*(b1-m1)))$(w >= (m1-a1)/(b1-a1)))
+ 361  Set v 'parametres aleatoires' / cout, rend, valeur, dem, off, crois, pmond / ;
+ 362  Parameter rnd(u,v) 'tirages uniformes sur (0,1)' ;
+ 363  execSeed = 20261231;
+ 364  rnd(un,v) = uniform(0,1);
+ 365  mInv(un) = ((0.90 + sqrt(rnd(un,'cout')*(1.60-0.90)*(1.00-0.90)))$(rnd(un,'cout') < (1.00-0.90)/(1.60-0.90)) + (1.60 - sqrt((1-rnd(un,'cout'))*(1.60-0.90)*(1.60-1.00)))$(rnd(un,'cout') >= (1.00-0.90)/(1.60-0.90)));
+ 366  mYld(un) = ((0.70 + sqrt(rnd(un,'rend')*(1.20-0.70)*(1.00-0.70)))$(rnd(un,'rend') < (1.00-0.70)/(1.20-0.70)) + (1.20 - sqrt((1-rnd(un,'rend'))*(1.20-0.70)*(1.20-1.00)))$(rnd(un,'rend') >= (1.00-0.70)/(1.20-0.70)));
+ 367  utlU(un) = ((0.50 + sqrt(rnd(un,'valeur')*(0.95-0.50)*(0.80-0.50)))$(rnd(un,'valeur') < (0.80-0.50)/(0.95-0.50)) + (0.95 - sqrt((1-rnd(un,'valeur'))*(0.95-0.50)*(0.95-0.80)))$(rnd(un,'valeur') >= (0.80-0.50)/(0.95-0.50)));
+ 368  mD(un)   = ((0.50 + sqrt(rnd(un,'dem')*(1.50-0.50)*(1.00-0.50)))$(rnd(un,'dem') < (1.00-0.50)/(1.50-0.50)) + (1.50 - sqrt((1-rnd(un,'dem'))*(1.50-0.50)*(1.50-1.00)))$(rnd(un,'dem') >= (1.00-0.50)/(1.50-0.50)));
+ 369  mS(un)   = ((0.00 + sqrt(rnd(un,'off')*(2.00-0.00)*(1.00-0.00)))$(rnd(un,'off') < (1.00-0.00)/(2.00-0.00)) + (2.00 - sqrt((1-rnd(un,'off'))*(2.00-0.00)*(2.00-1.00)))$(rnd(un,'off') >= (1.00-0.00)/(2.00-0.00)));
+ 370  dG(un)   = (((-0.015) + sqrt(rnd(un,'crois')*(0.010-(-0.015))*(0-(-0.015))))$(rnd(un,'crois') < (0-(-0.015))/(0.010-(-0.015))) + (0.010 - sqrt((1-rnd(un,'crois'))*(0.010-(-0.015))*(0.010-0)))$(rnd(un,'crois') >= (0-(-0.015))/(0.010-(-0.015))));
+ 371  mPw(un)  = ((0.80 + sqrt(rnd(un,'pmond')*(1.25-0.80)*(1.00-0.80)))$(rnd(un,'pmond') < (1.00-0.80)/(1.25-0.80)) + (1.25 - sqrt((1-rnd(un,'pmond'))*(1.25-0.80)*(1.25-1.00)))$(rnd(un,'pmond') >= (1.00-0.80)/(1.25-0.80)));
+ 372  dlyU(un) = uniformInt(1, 4);
+ 373   
+ 374  * calendrier : etudes en annee 1, moitie des travaux en annees 2 et 3 ; CN en cinq tranches
+ 375  Parameters
+ 376     wk(sc,y)     'calendrier des travaux (part realisee dans l annee)'
+ 377     eff(u,sc,y)  'part des superficies nouvelles en production dans l annee'
+ 378     done(u,sc,y) 'part des amenagements achevee avant l annee' ;
+ 379  wk(sx,'y2') = 0.5;  wk(sx,'y3') = 0.5;
+ 380  wk('CN',y)  = 0;    wk('CN',y)$(ord(y) >= 2 and ord(y) <= 6) = 0.2;
+ 381  * montee en production : 50 %, 75 % puis 100 % a partir de l annee qui suit les travaux
+ 382  eff(u,sx,y)  = sum(yy$(wk(sx,yy) and ord(y) - ord(yy) - dlyU(u) >= 1),
+ 383                     wk(sx,yy)*min(1, 0.25 + 0.25*(ord(y) - ord(yy) - dlyU(u))));
+ 384  done(u,sx,y) = sum(yy$(wk(sx,yy) and ord(yy) + dlyU(u) < ord(y)), wk(sx,yy));
+ 385   
+ 386  * ----------------------------------------------------------------------------
+ 387  * 4. MODELE
+ 388  * ----------------------------------------------------------------------------
+ 389  Parameters
+ 390     pr(k)        'probabilites courantes'
+ 391     G(i,y)       'taille du marche par rapport a l annee de reference'
+ 392     H(i,j,y)     'pentes courantes de la demande'
+ 393     HS(i,j,y)    'pentes courantes de l offre'
+ 394     bDu(i,j)     'pentes de la demande du jeu de parametres'
+ 395     bSu(i,j)     'pentes de l offre du jeu de parametres'
+ 396     kD(i)        'constante de calibrage de la demande (1000 t)'
+ 397     ptc(i)       'prix attendu de calibrage (FCFA/kg)'
+ 398     pfx(i)       'prix fixes par le marche mondial (FCFA/kg)'
+ 399     pMx(b)       'prix de parite a l importation (FCFA/kg)'
+ 400     pXx(b)       'prix de parite a l exportation (FCFA/kg)'
+ 401     yk(i,n,s,k)  'rendement des amenagements par etat climatique (t/ha)'
+ 402     cA(i,n)      'cout de production par hectare amenage (1000 FCFA/ha)'
+ 403     Aeff(n,y)    'superficie nouvelle en production (1000 ha)'
+ 404     cap(n,s,y)   'superficie cultivable par saison (1000 ha)'
+ 405     wcap(y)      'eau de contre-saison disponible (millions de m3)'
+ 406     dsp(i,y,k)   'production deplacee par les amenagements (1000 t)'
+ 407     wr(n,i)      'ecart regional de prix du scenario courant' ;
+ 408  Scalars utl 'taux de mise en valeur courant', wsh 'salaire de reference courant (1000 FCFA/jour)', tarS 'droit de porte specifique (FCFA/kg)' ;
+ 409   
+ 410  Variable
+ 411     P(i,y,k)     'prix (FCFA/kg)' ;
+ 412  Positive Variables
+ 413     M(i,y,k)     'importations (1000 t)'
+ 414     XE(i,y,k)    'exportations (1000 t)'
+ 415     XA(i,n,s,y)  'superficie cultivee sur les amenagements nouveaux (1000 ha)'
+ 416     RL(n,s,y)    'rente de la terre amenagee (1000 FCFA/ha)'
+ 417     RW(y)        'rente de l eau de contre-saison (1000 FCFA par 1000 m3)' ;
+ 418   
+ 419  Equations
+ 420     eMkt(i,y,k)    'equilibre du marche                         _|_ prix'
+ 421     eImp(i,y,k)    'prix au plus egal a la parite d importation _|_ importations'
+ 422     eExp(i,y,k)    'prix au moins egal a la parite d exportation _|_ exportations'
+ 423     eAct(i,n,s,y)  'marge esperee au plus egale aux rentes      _|_ superficie'
+ 424     eLand(n,s,y)   'terre amenagee disponible                   _|_ rente de la terre'
+ 425     eWat(y)        'eau de contre-saison disponible             _|_ rente de l eau' ;
+ 426   
+ 427  * offre des producteurs en place + production des amenagements + echanges = demande
+ 428  eMkt(e,y,k)..
+ 429       phi(e,k)*( G(e,y)*q0(e) + sum(o, HS(e,o,y)*(sum(kk, pr(kk)*phi(o,kk)*P(o,y,kk)) - ptc(o))) )
+ 430     - dsp(e,y,k)
+ 431     + sum((n,s)$a(e,n,s), yk(e,n,s,k)*XA(e,n,s,y))
+ 432     + (M(e,y,k) - XE(e,y,k))$b(e)
+ 433    =e= G(e,y)*(d0(e) + kD(e)) - sum(j, H(e,j,y)*(P(j,y,k) - p0(j)));
+ 434   
+ 435  eImp(b,y,k)..  pMx(b) - P(b,y,k) =g= 0;
+ 436   
+ 437  eExp(b,y,k)..  P(b,y,k) - pXx(b) =g= 0;
+ 438   
+ 439  eAct(a(i,n,s),y)$cap(n,s,y)..
+ 440       RL(n,s,y) + (wreq(i)*RW(y))$(sameas(n,'irr') and sameas(s,'cs')) + cA(i,n)
+ 441     - sum(k, pr(k)*yk(i,n,s,k)*wr(n,i)*P(i,y,k)) =g= 0;
+ 442   
+ 443  eLand(n,s,y)$cap(n,s,y)..  cap(n,s,y) - sum(i$a(i,n,s), XA(i,n,s,y)) =g= 0;
+ 444   
+ 445  eWat(y)$wcap(y)..          wcap(y) - sum(i$a(i,'irr','cs'), wreq(i)*XA(i,'irr','cs',y)) =g= 0;
+ 446   
+ 447  Model ep 'equilibre partiel multi-marches' / eMkt.P, eImp.M, eExp.XE, eAct.XA, eLand.RL, eWat.RW / ;
+ 448   
+ 449  * --- modele de calibrage : une annee, sans programme, offre egale a la recolte observee
+ 450  Variables      PC(i,k) 'prix de calibrage', KV(i) 'constante de la demande' ;
+ 451  Positive Variables MC(i,k) 'importations', XC(i,k) 'exportations' ;
+ 452  Equations      eCMkt(i,k), eCImp(i,k), eCExp(i,k), eCMean(i) ;
+ 453   
+ 454  eCMkt(e,k)..   phi(e,k)*q0(e) + (MC(e,k) - XC(e,k))$b(e)
+ 455                 =e= d0(e) + KV(e) - sum(ee, bDu(e,ee)*(PC(ee,k) - p0(ee)));
+ 456  eCImp(b,k)..   pmM(b)*p0(b) - PC(b,k) =g= 0;
+ 457  eCExp(b,k)..   PC(b,k) - pxM(b)*p0(b) =g= 0;
+ 458  eCMean(e)..    sum(k, prB(k)*PC(e,k)) =e= p0(e);
+ 459   
+ 460  Model cal 'calibrage' / eCMkt.PC, eCImp.MC, eCExp.XC, eCMean.KV / ;
+ 461   
+ 462  * ----------------------------------------------------------------------------
+ 463  * 5. RESOLUTION : CALIBRAGE PUIS SCENARIOS POUR CHAQUE JEU DE PARAMETRES
+ 464  * ----------------------------------------------------------------------------
+ 465  Parameters
+ 466     resKD(u,i)        'constante de calibrage de la demande (1000 t)'
+ 467     resCal(u)         'statut du calibrage (1 = resolu)'
+ 468     resMS(u,sc)       'statut du modele (1 = equilibre trouve)'
+ 469     resW(u,sc,y)      'bien-etre espere, a une constante pres (millions FCFA)'
+ 470     resAg(u,sc,ag,y)  'bien-etre espere par agent, a une constante pres (millions FCFA)'
+ 471     resA(u,sc,n)      'superficies amenagees (1000 ha)'
+ 472     resP(sc,i,y,k)    'prix (FCFA/kg)'
+ 473     resD(sc,i,y,k)    'demande (1000 t)'
+ 474     resQ(sc,i,y,k)    'offre des producteurs en place, nette des productions deplacees (1000 t)'
+ 475     resQA(sc,i,y,k)   'production des amenagements nouveaux (1000 t)'
+ 476     resZ(sc,i,y)      'recolte attendue des producteurs en place (1000 t)'
+ 477     resPT(sc,i,y)     'prix attendu par les producteurs (FCFA/kg)'
+ 478     resM(sc,i,y,k)    'importations (1000 t)'
+ 479     resXE(sc,i,y,k)   'exportations (1000 t)'
+ 480     resXA(sc,i,n,s,y) 'superficie cultivee sur les amenagements nouveaux (1000 ha)'
+ 481     resRL(sc,n,s,y)   'rente de la terre amenagee (1000 FCFA/ha)'
+ 482     resRW(sc,y)       'rente de l eau (1000 FCFA par 1000 m3)'
+ 483     resAgK(sc,ag,y,k) 'bien-etre par agent et par etat climatique (millions FCFA)'
+ 484     resPcal(i,k)      'prix de calibrage par etat climatique (FCFA/kg)'
+ 485     resPm(u,sc,i)     'prix moyen en annee 10 (FCFA/kg)'
+ 486     dspv(y,k)         'valeur des productions deplacees (millions FCFA)'
+ 487     pt(i,y)           'prix attendu par les producteurs (FCFA/kg)'
+ 488     wCS(y,k), wPE(y,k), wTA(y,k), wPR(y,k), wPi(y), csave(y) ;
+ 489   
+ 490  ep.solveLink = 5;  cal.solveLink = 5;  ep.holdFixed = 1;  cal.holdFixed = 1;
+ 491  cal.solPrint = 2;
+ 492  P.l(i,y,k) = p0(i);  PC.l(e,k) = p0(e);
+ 493   
+ 494  loop(u,
+ 495  *  pentes du jeu de parametres, puis calibrage aux conditions observees
+ 496     bDu(i,j) = mD(u)*bD(i,j);
+ 497     bDu('rizl','rizl') = eRl(u)*bDu('rizl','rizl');
+ 498     bDu('rizl','rizm') = mX(u)*bDu('rizl','rizm');  bDu('rizm','rizl') = mX(u)*bDu('rizm','rizl');
+ 499     bSu(i,j) = mS(u)*bS(i,j);
+ 500     ep.solPrint = 2$(not sameas(u,'base'));
+ 501     solve cal using mcp;
+ 502     resCal(u) = 1$(cal.modelStat = 1 and cal.solveStat = 1);
+ 503     kD(i) = 0;  kD(e) = KV.l(e);  resKD(u,e) = kD(e);
+ 504     ptc(o) = p0(o);  ptc(e) = sum(k, prB(k)*phi(e,k)*PC.l(e,k));
+ 505     resPcal(e,k)$sameas(u,'base') = PC.l(e,k);
+ 506   
+ 507  *  environnement de la simulation
+ 508     pr(k) = prU(u,k);  utl = utlU(u);  wsh = wage*wsfU(u);
+ 509     G(i,y)    = power(1 + gMul(u)*gr(i) + dG(u), ord(y));
+ 510     H(i,j,y)  = sqrt(G(i,y)*G(j,y))*bDu(i,j);
+ 511     HS(i,j,y) = sqrt(G(i,y)*G(j,y))*bSu(i,j);
+ 512     pfx(i) = p0(i);
+ 513     pfx('rizm') = p0('rizm') + (mPw(u)*(1 + tauU(u)) - (1 + tau0))*cif0;
+ 514     tarS   = tauU(u)*mPw(u)*cif0;
+ 515     pMx(b) = pmM(b)*p0(b);  pXx(b) = pxU(u,b)*p0(b);
+ 516     yk(i,n,s,k)$a(i,n,s) = ynor(i,n,s)*fk(n,s,k)*mYld(u);
+ 517     cA(i,n) = cst(i,n) + wsh*lab(i,n);
+ 518     P.fx(i,y,k)$(not e(i)) = pfx(i);
+ 519   
+ 520     loop(sc$scu(u,sc),
+ 521        Aeff(n,y)  = Asc(sc,n)*eff(u,sc,y);
+ 522        cap(n,s,y) = theta(n,s)*utl*Aeff(n,y);
+ 523        wcap(y)    = duty*utl*Aeff('irr',y);
+ 524  *     un hectare de bas-fond amenage retire dspU ha de riz traditionnel ;
+ 525  *     un hectare irrigue retire un hectare de terre pluviale, a l assolement moyen
+ 526        wr(n,i)    = wreg(sc,n,i);
+ 527        dsp(o,y,k) = phi(o,k)*( (dspU(u)*ybft*Aeff('bfa',y))$sameas(o,'rizl') + shp(o)*yplu(o)*Aeff('irr',y) );
+ 528        csave(y)   = dspU(u)*Aeff('bfa',y)*(cbft + wsh*lbft) + Aeff('irr',y)*sum(o, shp(o)*(cplu(o) + wsh*lplu(o)));
+ 529   
+ 530        XA.lo(i,n,s,y) = 0;  XA.up(i,n,s,y) = +inf;  XA.fx(i,n,s,y)$(not a(i,n,s) or cap(n,s,y) = 0) = 0;
+ 531        RL.lo(n,s,y) = 0;    RL.up(n,s,y) = +inf;    RL.fx(n,s,y)$(cap(n,s,y) = 0) = 0;
+ 532        RW.lo(y) = 0;        RW.up(y) = +inf;        RW.fx(y)$(wcap(y) = 0) = 0;
+ 533   
+ 534        solve ep using mcp;
+ 535        resMS(u,sc)  = 1$(ep.modelStat = 1 and ep.solveStat = 1);
+ 536        resA(u,sc,n) = Asc(sc,n);
+ 537   
+ 538  *     bien-etre, mesure a une constante pres qui s elimine dans l ecart avec REF
+ 539        pt(o,y)  = sum(k, pr(k)*phi(o,k)*P.l(o,y,k));
+ 540        wCS(y,k) = - sum(i, G(i,y)*(d0(i) + kD(i))*(P.l(i,y,k) - p0(i)))
+ 541                   + 0.5*sum((i,j), H(i,j,y)*(P.l(i,y,k) - p0(i))*(P.l(j,y,k) - p0(j)));
+ 542        wPi(y)   = sum(o, G(o,y)*q0(o)*(pt(o,y) - ptc(o)))
+ 543                   + 0.5*sum((o,oo), HS(o,oo,y)*(pt(o,y) - ptc(o))*(pt(oo,y) - ptc(oo)));
+ 544  *     producteurs en place : profit realise dans l etat k, moins la marge des productions deplacees
+ 545        wPR(y,k) = wPi(y) + sum(o, (phi(o,k)*P.l(o,y,k) - pt(o,y))
+ 546                                   *(G(o,y)*q0(o) + sum(oo, HS(o,oo,y)*(pt(oo,y) - ptc(oo)))));
+ 547  *     exploitants des perimetres : marge des cultures nouvelles moins marge des cultures deplacees
+ 548        dspv(y,k) = sum(o, P.l(o,y,k)*phi(o,k)*( (wr('bfa',o)*dspU(u)*ybft*Aeff('bfa',y))$sameas(o,'rizl')
+ 549                                                + wr('irr',o)*shp(o)*yplu(o)*Aeff('irr',y) ));
+ 550        wPE(y,k) = sum(a(i,n,s), (yk(i,n,s,k)*wr(n,i)*P.l(i,y,k) - cA(i,n))*XA.l(i,n,s,y)) - dspv(y,k) + csave(y);
+ 551        wTA(y,k) = tarS*(G('rizm',y)*d0('rizm') - sum(j, H('rizm',j,y)*(P.l(j,y,k) - p0(j))));
+ 552   
+ 553        resAg(u,sc,'cons',y) = sum(k, pr(k)*wCS(y,k));
+ 554        resAg(u,sc,'prod',y) = sum(k, pr(k)*wPR(y,k));
+ 555        resAg(u,sc,'peri',y) = sum(k, pr(k)*wPE(y,k));
+ 556        resAg(u,sc,'etat',y) = sum(k, pr(k)*wTA(y,k));
+ 557        resW(u,sc,y) = sum(ag, resAg(u,sc,ag,y));
+ 558        resPm(u,sc,e) = sum(k, pr(k)*P.l(e,'y10',k));
+ 559   
+ 560        if(sameas(u,'base'),
+ 561           resP(sc,i,y,k)  = P.l(i,y,k);
+ 562           resD(sc,i,y,k)  = G(i,y)*(d0(i) + kD(i)) - sum(j, H(i,j,y)*(P.l(j,y,k) - p0(j)));
+ 563           resQ(sc,o,y,k)  = phi(o,k)*(G(o,y)*q0(o) + sum(oo, HS(o,oo,y)*(pt(oo,y) - ptc(oo)))) - dsp(o,y,k);
+ 564           resQA(sc,i,y,k) = sum((n,s)$a(i,n,s), yk(i,n,s,k)*XA.l(i,n,s,y));
+ 565           resZ(sc,o,y)    = G(o,y)*q0(o) + sum(oo, HS(o,oo,y)*(pt(oo,y) - ptc(oo)));
+ 566           resPT(sc,o,y)   = pt(o,y);
+ 567           resM(sc,b,y,k)  = M.l(b,y,k);
+ 568           resXE(sc,b,y,k) = XE.l(b,y,k);
+ 569           resXA(sc,i,n,s,y)$a(i,n,s) = XA.l(i,n,s,y);
+ 570           resRL(sc,n,s,y) = RL.l(n,s,y);
+ 571           resRW(sc,y)     = RW.l(y);
+ 572           resAgK(sc,'cons',y,k) = wCS(y,k);  resAgK(sc,'prod',y,k) = wPR(y,k);
+ 573           resAgK(sc,'peri',y,k) = wPE(y,k);  resAgK(sc,'etat',y,k) = wTA(y,k);
+ 574        );
+ 575     );
+ 576  );
+ 577   
+ 578  * ----------------------------------------------------------------------------
+ 579  * 6. ANALYSE COUTS-AVANTAGES
+ 580  * ----------------------------------------------------------------------------
+ 581  Parameters
+ 582     invS(u,sc)     'etudes (millions FCFA)'
+ 583     invW(u,sc)     'travaux et equipements (millions FCFA)'
+ 584     omA(u,sc)      'entretien annuel en regime de croisiere (millions FCFA)'
+ 585     rpA(u,sc)      'renouvellement des equipements (millions FCFA)'
+ 586     CFb(u,sc,y)    'avantages (millions FCFA)'
+ 587     CFa(u,sc,ag,y) 'avantages par agent (millions FCFA)'
+ 588     CFc(u,sc,y)    'couts (millions FCFA)'
+ 589     CF(u,sc,y)     'flux net (millions FCFA)'
+ 590     NPV(u,sc,dr)   'valeur actuelle nette (millions FCFA)'
+ 591     PVB(u,sc)      'valeur actuelle des avantages a 6 % (millions FCFA)'
+ 592     PVC(u,sc)      'valeur actuelle des couts a 6 % (millions FCFA)'
+ 593     PVI(u,sc)      'valeur actuelle de l investissement a 6 % (millions FCFA)'
+ 594     PVA(u,sc,ag)   'valeur actuelle des avantages par agent a 6 % (millions FCFA)'
+ 595     BCR(u,sc)      'ratio avantages-couts a 6 %'
+ 596     EIRR(u,sc)     'taux de rentabilite economique (%)'
+ 597     lo(u,sc), hi(u,sc), mid(u,sc), fmid(u,sc) ;
+ 598   
+ 599  CFa(u,sx,ag,y)$scu(u,sx) = resAg(u,sx,ag,y) - resAg(u,'REF',ag,y);
+ 600  CFb(u,sx,y)$scu(u,sx)    = resW(u,sx,y) - resW(u,'REF',y);
+ 601  invS(u,sx)$scu(u,sx) = mInv(u)*sum(n, 1000*std(n)*resA(u,sx,n));
+ 602  invW(u,sx)$scu(u,sx) = mInv(u)*sum(n, 1000*(inv(n) - std(n))*resA(u,sx,n));
+ 603  omA(u,sx)$scu(u,sx)  = sum(n, 1000*omr(n)*inv(n)*resA(u,sx,n));
+ 604  rpA(u,sx)$scu(u,sx)  = sum(n, 1000*rpl(n)*resA(u,sx,n));
+ 605   
+ 606  CFc(u,sx,y)$scu(u,sx) = invS(u,sx)$(ord(y) = 1)
+ 607                        + invW(u,sx)*sum(yy$(wk(sx,yy) and ord(yy) + dlyU(u) = ord(y)), wk(sx,yy))
+ 608                        + omA(u,sx)*done(u,sx,y)
+ 609                        + rpA(u,sx)*sum(yy$(wk(sx,yy) and ord(yy) + dlyU(u) + 10 = ord(y)), wk(sx,yy));
+ 610  CF(u,sx,y)$scu(u,sx)  = CFb(u,sx,y) - CFc(u,sx,y);
+ 611   
+ 612  NPV(u,sx,dr)$scu(u,sx) = sum(y, CF(u,sx,y)/power(1 + rate(dr), ord(y)));
+ 613  PVB(u,sx)$scu(u,sx)    = sum(y, CFb(u,sx,y)/power(1.06, ord(y)));
+ 614  PVC(u,sx)$scu(u,sx)    = sum(y, CFc(u,sx,y)/power(1.06, ord(y)));
+ 615  PVA(u,sx,ag)$scu(u,sx) = sum(y, CFa(u,sx,ag,y)/power(1.06, ord(y)));
+ 616  PVI(u,sx)$scu(u,sx)    = sum(y, (invS(u,sx)$(ord(y) = 1)
+ 617                           + invW(u,sx)*sum(yy$(wk(sx,yy) and ord(yy) + dlyU(u) = ord(y)), wk(sx,yy)))/power(1.06, ord(y)));
+ 618  BCR(u,sx)$(scu(u,sx) and PVC(u,sx) > 0) = PVB(u,sx)/PVC(u,sx);
+ 619   
+ 620  * taux de rentabilite economique par dichotomie
+ 621  lo(u,sx)$scu(u,sx) = -0.90;  hi(u,sx)$scu(u,sx) = 2.00;
+ 622  loop(it,
+ 623     mid(u,sx)$scu(u,sx)  = (lo(u,sx) + hi(u,sx))/2;
+ 624     fmid(u,sx)$scu(u,sx) = sum(y, CF(u,sx,y)/power(1 + mid(u,sx), ord(y)));
+ 625     lo(u,sx)$(scu(u,sx) and fmid(u,sx) >  0) = mid(u,sx);
+ 626     hi(u,sx)$(scu(u,sx) and fmid(u,sx) <= 0) = mid(u,sx);
+ 627  );
+ 628  EIRR(u,sx)$scu(u,sx) = 100*mid(u,sx);
+ 629   
+ 630  * ============================================================================
+ 631  * ETAPE C (didactique) : LE MARCHE DES LEGUMES DE L ANNEE 10, DECOMPOSE
+ 632  * ============================================================================
+ 633  Set dc 'decomposition du marche' / prix, demande, offreEnPlace, amenagements, importations, exportations, ecart / ;
+ 634  Parameter tabMarche(sc,i,k,dc) 'annee 10 : prix (FCFA/kg) et quantites (1000 t) ; ecart = offre totale - demande' ;
+ 635  tabMarche(sc,e,k,'prix')         = resP(sc,e,'y10',k);
+ 636  tabMarche(sc,e,k,'demande')      = resD(sc,e,'y10',k);
+ 637  tabMarche(sc,e,k,'offreEnPlace') = resQ(sc,e,'y10',k);
+ 638  tabMarche(sc,e,k,'amenagements') = resQA(sc,e,'y10',k);
+ 639  tabMarche(sc,e,k,'importations') = resM(sc,e,'y10',k);
+ 640  tabMarche(sc,e,k,'exportations') = resXE(sc,e,'y10',k);
+ 641  tabMarche(sc,e,k,'ecart')        = resQ(sc,e,'y10',k) + resQA(sc,e,'y10',k) + resM(sc,e,'y10',k) - resXE(sc,e,'y10',k) - resD(sc,e,'y10',k);
+ 642  * gain des consommateurs de legumes en annee normale, par la regle du trapeze
+ 643  Set tz 'trapeze' / prixRef, prixP1, demRef, demP1, gain / ;
+ 644  Parameter tabTrap(sc,tz) 'legumes, annee 10, annee normale : gain des consommateurs par le trapeze (millions FCFA)' ;
+ 645  tabTrap(sx,'prixRef') = resP('REF','leg','y10','nor');
+ 646  tabTrap(sx,'prixP1')  = resP(sx,'leg','y10','nor');
+ 647  tabTrap(sx,'demRef')  = resD('REF','leg','y10','nor');
+ 648  tabTrap(sx,'demP1')   = resD(sx,'leg','y10','nor');
+ 649  tabTrap(sx,'gain')    = (tabTrap(sx,'prixRef') - tabTrap(sx,'prixP1'))*(tabTrap(sx,'demRef') + tabTrap(sx,'demP1'))/2;
+ 650   
+ 651  * ============================================================================
+ 652  * ETAPE D (didactique) : LES FLUX PAR AGENT ET LA DICHOTOMIE DU TAUX DE RENTABILITE
+ 653  * ============================================================================
+ 654  Set fl 'colonnes du tableau des flux' / cons, prod, peri, etat, avantages, couts, net, facteur, actualise / ;
+ 655  Parameter tabFlux(sc,y,fl) 'flux du jeu de reference (millions FCFA) ; facteur = 1/1,06^t' ;
+ 656  tabFlux(sx,y,'cons')      = CFa('base',sx,'cons',y);
+ 657  tabFlux(sx,y,'prod')      = CFa('base',sx,'prod',y);
+ 658  tabFlux(sx,y,'peri')      = CFa('base',sx,'peri',y);
+ 659  tabFlux(sx,y,'etat')      = CFa('base',sx,'etat',y);
+ 660  tabFlux(sx,y,'avantages') = CFb('base',sx,y);
+ 661  tabFlux(sx,y,'couts')     = CFc('base',sx,y);
+ 662  tabFlux(sx,y,'net')       = CF('base',sx,y);
+ 663  tabFlux(sx,y,'facteur')   = 1/power(1.06, ord(y));
+ 664  tabFlux(sx,y,'actualise') = CF('base',sx,y)/power(1.06, ord(y));
+ 665  Set tr 'colonnes de la dichotomie' / bas, haut, milieu, VAN / ;
+ 666  Parameter trace(it,tr) 'dichotomie du taux de rentabilite de P1 : quinze premieres iterations (taux en %, VAN en millions FCFA)' ;
+ 667  Scalars tlo / -0.90 /, thi / 2.00 /, tmid, tf ;
+ 668  loop(it$(ord(it) <= 15),
+ 669     tmid = (tlo + thi)/2;
+ 670     tf   = sum(y, CF('base','P1',y)/power(1 + tmid, ord(y)));
+ 671     trace(it,'bas') = 100*tlo;  trace(it,'haut') = 100*thi;  trace(it,'milieu') = 100*tmid;  trace(it,'VAN') = tf;
+ 672     if(tf > 0, tlo = tmid; else thi = tmid; );
+ 673  );
+ 674   
+ 675  * ----------------------------------------------------------------------------
+ 676  * 7. TABLEAUX DE RESULTATS
+ 677  * ----------------------------------------------------------------------------
+ 678  Set yr(y) 'annees affichees' / y5, y10, y20 / ;
+ 679  Parameters
+ 680     tabCal(i,*)    'calibrage : prix par etat climatique (FCFA/kg) et constante de la demande (1000 t)'
+ 681     tabSc(sc,*)    'synthese des scenarios (millions FCFA)'
+ 682     tabDec(sc,*)   'valeur actuelle a 6 % par agent (millions FCFA)'
+ 683     tabPrix(sc,i,y) 'prix moyen (FCFA/kg)'
+ 684     tabVar(sc,i,y) 'variation du prix moyen par rapport a REF (%)'
+ 685     tabPk(sc,i,k)  'prix par etat climatique en annee 10 (FCFA/kg)'
+ 686     tabRiz(sc,*)   'riz en annee 10 (1000 t d equivalent paddy)'
+ 687     tabAct(sc,i,n,s) 'assolement des amenagements nouveaux en annee 10 (1000 ha)'
+ 688     tabRente(sc,*) 'rentes en annee 10 (1000 FCFA/ha ; eau : FCFA/m3)'
+ 689     tabCF(sc,y)    'flux nets de reference (millions FCFA)'
+ 690     tabSens(u,*)   'sensibilite : VAN a 6 % (millions FCFA), TRE (%) et variation des prix de P1 en annee 10 (%)'
+ 691     tabStat(*)     'controle des resolutions' ;
+ 692   
+ 693  tabCal(e,k)    = resPcal(e,k);
+ 694  tabCal(e,'KD') = resKD('base',e);
+ 695   
+ 696  tabSc(sx,'BF_ha')     = 1000*resA('base',sx,'bfa');
+ 697  tabSc(sx,'IRR_ha')    = 1000*resA('base',sx,'irr');
+ 698  tabSc(sx,'Invest')    = invS('base',sx) + invW('base',sx);
+ 699  tabSc(sx,'Avant_y10') = CFb('base',sx,'y10');
+ 700  tabSc(sx,'VAN_6')     = NPV('base',sx,'t06');
+ 701  tabSc(sx,'VAN_10')    = NPV('base',sx,'t10');
+ 702  tabSc(sx,'VAN_12')    = NPV('base',sx,'t12');
+ 703  tabSc(sx,'TRE_pct')   = EIRR('base',sx);
+ 704  tabSc(sx,'RatioAC')   = BCR('base',sx);
+ 705  tabSc(sx,'CoutCrit')  = 1 + NPV('base',sx,'t06')/PVI('base',sx);
+ 706   
+ 707  tabDec(sx,'Consommateurs') = PVA('base',sx,'cons');
+ 708  tabDec(sx,'ProdEnPlace')   = PVA('base',sx,'prod');
+ 709  tabDec(sx,'Perimetres')    = PVA('base',sx,'peri');
+ 710  tabDec(sx,'EtatRecettes')  = PVA('base',sx,'etat');
+ 711  tabDec(sx,'Avantages')     = PVB('base',sx);
+ 712  tabDec(sx,'Couts')         = -PVC('base',sx);
+ 713  tabDec(sx,'VAN_6')         = NPV('base',sx,'t06');
+ 714   
+ 715  tabPrix(sc,e,yr) = sum(k, prB(k)*resP(sc,e,yr,k));
+ 716  tabVar(sx,e,yr)  = 100*(tabPrix(sx,e,yr)/tabPrix('REF',e,yr) - 1);
+ 717  tabPk(sc,e,k)    = resP(sc,e,'y10',k);
+ 718   
+ 719  tabRiz(sc,'RizLocal')   = sum(k, prB(k)*(resQ(sc,'rizl','y10',k) + resQA(sc,'rizl','y10',k)));
+ 720  tabRiz(sc,'RizLocSec')  = resQ(sc,'rizl','y10','sec') + resQA(sc,'rizl','y10','sec');
+ 721  tabRiz(sc,'RizImporte') = sum(k, prB(k)*resD(sc,'rizm','y10',k));
+ 722  tabRiz(sc,'Autosuff')   = 100*tabRiz(sc,'RizLocal')/(tabRiz(sc,'RizLocal') + tabRiz(sc,'RizImporte'));
+ 723  tabRiz(sc,'FactureCAF') = cif0*tabRiz(sc,'RizImporte');
+ 724   
+ 725  tabAct(sx,i,n,s)$a(i,n,s) = resXA(sx,i,n,s,'y10');
+ 726  tabRente(sx,'BF_pluies')  = resRL(sx,'bfa','hiv','y10');
+ 727  tabRente(sx,'BF_contre')  = resRL(sx,'bfa','cs','y10');
+ 728  tabRente(sx,'IRR_pluies') = resRL(sx,'irr','hiv','y10');
+ 729  tabRente(sx,'IRR_contre') = resRL(sx,'irr','cs','y10');
+ 730  tabRente(sx,'Eau')        = resRW(sx,'y10');
+ 731   
+ 732  tabCF(sx,y) = CF('base',sx,y);
+ 733   
+ 734  tabSens(u,'dP_riz')$(scu(u,'P1') and not un(u)) = 100*(resPm(u,'P1','rizl')/resPm(u,'REF','rizl') - 1);
+ 735  tabSens(u,'dP_leg')$(scu(u,'P1') and not un(u)) = 100*(resPm(u,'P1','leg')/resPm(u,'REF','leg') - 1);
+ 736  tabSens('base','VAN_P1') = NPV('base','P1','t06');  tabSens('base','TRE_P1') = EIRR('base','P1');
+ 737  tabSens('base','VAN_BF') = NPV('base','BF','t06');  tabSens('base','TRE_BF') = EIRR('base','BF');
+ 738  tabSens('base','VAN_IR') = NPV('base','IR','t06');  tabSens('base','TRE_IR') = EIRR('base','IR');
+ 739  tabSens(us,'VAN_P1') = NPV(us,'P1','t06');  tabSens(us,'TRE_P1') = EIRR(us,'P1');
+ 740  tabSens(us,'VAN_BF') = NPV(us,'BF','t06');  tabSens(us,'TRE_BF') = EIRR(us,'BF');
+ 741  tabSens(us,'VAN_IR') = NPV(us,'IR','t06');  tabSens(us,'TRE_IR') = EIRR(us,'IR');
+ 742   
+ 743  Scalar nmc 'nombre de tirages' ;
+ 744  nmc = card(un);
+ 745  Set mcs(sc) 'scenarios soumis au tirage aleatoire' / P1, BF / ;
+ 746  Parameter tabMC(sc,*) 'Monte-Carlo : VAN a 6 % (millions FCFA) et TRE (%)' ;
+ 747  tabMC(mcs,'Tirages')  = nmc;
+ 748  tabMC(mcs,'VANmoy')   = sum(un, NPV(un,mcs,'t06'))/nmc;
+ 749  tabMC(mcs,'VANect')   = sqrt(sum(un, sqr(NPV(un,mcs,'t06') - tabMC(mcs,'VANmoy')))/(nmc - 1));
+ 750  tabMC(mcs,'VANmin')   = smin(un, NPV(un,mcs,'t06'));
+ 751  tabMC(mcs,'VANmax')   = smax(un, NPV(un,mcs,'t06'));
+ 752  tabMC(mcs,'P_VANneg') = 100*sum(un$(NPV(un,mcs,'t06') < 0), 1)/nmc;
+ 753  tabMC(mcs,'TREmoy')   = sum(un, EIRR(un,mcs))/nmc;
+ 754  tabMC(mcs,'P_TRE_6')  = 100*sum(un$(EIRR(un,mcs) < 6), 1)/nmc;
+ 755  tabMC(mcs,'P_TRE_12') = 100*sum(un$(EIRR(un,mcs) < 12), 1)/nmc;
+ 756   
+ 757  tabStat('Calibrages')         = card(u);
+ 758  tabStat('CalibragesResolus')  = sum(u, resCal(u));
+ 759  tabStat('Equilibres')         = sum(scu(u,sc), 1);
+ 760  tabStat('EquilibresTrouves')  = sum(scu(u,sc), resMS(u,sc));
+ 761   
+ 762  option tabCal:2:1:1, tabSc:1:1:1, tabDec:1:1:1, tabPrix:1:2:1, tabVar:2:2:1, tabPk:1:2:1, tabRiz:1:1:1,
+ 763         tabAct:3:1:3, tabRente:1:1:1, tabSens:1:1:1, tabMC:1:1:1, tabStat:0;
+ 764  display "=== ETAPE 1 : CALIBRAGE ===", tabCal;
+ 765  display "=== ETAPE 2 : CONTROLE DES RESOLUTIONS ===", tabStat;
+ 766  display "=== ETAPE 3 : RESULTATS PAR SCENARIO (millions FCFA) ===", tabSc, tabDec;
+ 767  display "=== ETAPE 4 : PRIX, RIZ, ASSOLEMENT ET RENTES ===", tabPrix, tabVar, tabPk, tabRiz, tabAct, tabRente;
+ 768  display "=== ETAPE 5 : SENSIBILITE ===", tabSens;
+ 769  display "=== ETAPE 6 : MONTE-CARLO (500 tirages) ===", tabMC;
+ 770  option tabMarche:2:3:1, tabTrap:2:1:1, tabFlux:1:2:1, trace:3:1:1;
+ 771  display "=== ETAPE C : MARCHES DE L ANNEE 10 ===", tabMarche, tabTrap;
+ 772  display "=== ETAPE D : FLUX PAR AGENT ET DICHOTOMIE ===", tabFlux, trace;
+ 773   
+ 774  execute_unload 'ep_didactique.gdx';
+
+
+COMPILATION TIME     =        0.047 SECONDS      3 MB  55.2.0 1e514efe WEX-WEI
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 21:14:46 Page 2
+PROMAT-EP, version didactique : construire pas a pas un modele d equilibre partiel multi-marches
+E x e c u t i o n
+
+
+----    258 === DONNEES : pentes et elasticites impliquees par la symetrie ===
+
+----    258 PARAMETER bD  pente de la demande : baisse de la demande de i pour 1 FCFA/kg de plus sur j
+
+              rizl        rizm        mais      sorgho        soja         leg
+
+rizl         1.402      -0.764
+rizm        -0.764       1.200      -0.090
+mais                    -0.090       5.323      -0.468
+sorgho                              -0.468       0.626
+soja                                                         0.209
+leg                                                                      0.443
+
+
+----    258 PARAMETER bS  pente de l offre : hausse de l offre de i pour 1 FCFA/kg de plus sur j
+
+              rizl        mais      sorgho        soja         leg
+
+rizl         0.250
+mais                     1.145      -0.234      -0.231
+sorgho                  -0.234       0.298
+soja                    -0.231                   0.418
+leg                                                          0.190
+
+
+----    258 PARAMETER elaImp  elasticites impliquees par la symetrie (controle)
+
+              rizl        rizm        mais      sorgho        soja         leg
+
+rizl        -1.290       0.910
+rizm         0.379      -0.770       0.050
+mais                     0.018      -0.930       0.100
+sorgho                               0.257      -0.420
+soja                                                        -0.750
+leg                                                                     -0.700
+
+
+----    258 PARAMETER gr  croissance annuelle du marche
+
+rizl   0.034,    rizm   0.034,    mais   0.033,    sorgho 0.033,    soja   0.032,    leg    0.038
+
+
+----    258 PARAMETER phi  recolte realisee en part de la recolte attendue
+
+               sec         nor         hum
+
+rizl         0.858       0.998       1.147
+mais         0.858       0.998       1.147
+sorgho       0.858       0.998       1.147
+soja         0.858       0.998       1.147
+leg          1.000       1.000       1.000
+
+
+----    258 PARAMETER Asc  amenagements nouveaux par scenario (1000 ha)
+
+           bfa         irr
+
+P1       6.000       1.200
+BF      14.157
+IR                   2.083
+CN       6.500       6.000
+
+
+----    258 PARAMETER wreg  prix bord-champ des zones amenagees en part du prix national
+
+              rizl        mais      sorgho        soja         leg
+
+P1.bfa       0.989       1.008       0.994       1.000       1.000
+P1.irr       0.983       0.978       0.992       1.000       1.000
+BF.bfa       0.989       1.008       0.994       1.000       1.000
+IR.irr       0.983       0.978       0.992       1.000       1.000
+CN.bfa       0.995       1.020       1.014       1.000       1.000
+CN.irr       0.996       1.008       0.993       1.000       1.000
+
+
+----    276 === ETAPE B : DES ELASTICITES AUX PENTES ===
+
+----    276 PARAMETER tabPente  pentes de la demande recalculees (quantite en 1000 t, prix en FCFA/kg)
+
+               elasticite    quantite        prix       pente
+
+rizl  .rizl       -1.2900    173.9000    160.0000      1.4021
+rizl  .rizm        0.9100    173.9000    207.0000     -0.7645
+rizm  .rizm       -0.7700    322.5806    207.0000      1.1999
+mais  .mais       -0.9300   1030.3200    180.0000      5.3233
+sorgho.sorgho     -0.4200    328.0600    220.0000      0.6263
+soja  .soja       -0.7500     62.1360    223.0000      0.2090
+leg   .leg        -0.7000    150.0000    237.0000      0.4430
+
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 21:14:46 Page 3
+PROMAT-EP, version didactique : construire pas a pas un modele d equilibre partiel multi-marches
+Equation Listing    SOLVE mini Using MCP From line 308
+
+
+---- mMkt  =E=  offre + importations - exportations = demande   _|_ prix
+
+mMkt..  0.443037974683544*PL + ML - XL =E= 105 ; (LHS = 105)
+     
+
+---- mImp  =G=  prix au plus egal au plafond                    _|_ importations
+
+mImp..  - PL =G= -331.8 ; (LHS = -237)
+     
+
+---- mExp  =G=  prix au moins egal au plancher                  _|_ exportations
+
+mExp..  PL =G= 154.05 ; (LHS = 237)
+     
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 21:14:46 Page 4
+PROMAT-EP, version didactique : construire pas a pas un modele d equilibre partiel multi-marches
+Column Listing      SOLVE mini Using MCP From line 308
+
+
+---- PL  prix des legumes (FCFA/kg)
+
+PL
+                (.LO, .L, .UP, .M = -INF, 237, +INF, 0)
+        0.443   mMkt
+       -1       mImp
+        1       mExp
+
+
+---- ML  importations (1000 t)
+
+ML
+                (.LO, .L, .UP, .M = 0, 0, +INF, 0)
+        1       mMkt
+
+
+---- XL  exportations (1000 t)
+
+XL
+                (.LO, .L, .UP, .M = 0, 0, +INF, 0)
+       -1       mMkt
+
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 21:14:46 Page 5
+PROMAT-EP, version didactique : construire pas a pas un modele d equilibre partiel multi-marches
+Range Statistics    SOLVE mini Using MCP From line 308
+
+
+RANGE STATISTICS (ABSOLUTE NON-ZERO FINITE VALUES)
+
+RHS       [min, max] : [ 1.050E+02, 3.318E+02]
+Bound     [min, max] : [        NA,        NA] - Zero values observed as well
+Matrix    [min, max] : [ 4.430E-01, 1.000E+00]
+
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 21:14:46 Page 6
+PROMAT-EP, version didactique : construire pas a pas un modele d equilibre partiel multi-marches
+Model Statistics    SOLVE mini Using MCP From line 308
+
+
+LOOPS                                   ch   c0
+
+
+MODEL STATISTICS
+
+BLOCKS OF EQUATIONS           3     SINGLE EQUATIONS            3
+BLOCKS OF VARIABLES           3     SINGLE VARIABLES            3
+NON ZERO ELEMENTS             5     NON LINEAR N-Z              0
+CODE LENGTH                   0     CONSTANT POOL              16
+
+
+GENERATION TIME      =        0.031 SECONDS      4 MB  55.2.0 1e514efe WEX-WEI
+               L O O P S                 ch c0
+
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 21:14:46 Page 7
+PROMAT-EP, version didactique : construire pas a pas un modele d equilibre partiel multi-marches
+Solution Report     SOLVE mini Using MCP From line 308
+
+
+               S O L V E      S U M M A R Y
+
+     MODEL   mini                
+     TYPE    MCP                 
+     SOLVER  PATH                FROM LINE  308
+
+**** SOLVER STATUS     1 Normal Completion
+**** MODEL STATUS      1 Optimal
+
+ RESOURCE USAGE, LIMIT          0.016 10000000000.000
+ ITERATION COUNT, LIMIT         0    2147483647
+ EVALUATION ERRORS              0             0
+*** This solver runs with a demo license. No commercial use.
+3 row/cols, 5 non-zeros, 55.56% dense.
+
+Path 5.2.01 (Tue Dec 22 03:22:47 2026)
+Written by Todd Munson, Steven Dirkse, Youngdae Kim, and Michael Ferris
+
+
+
+**** REPORT SUMMARY :        0     NONOPT
+                             0 INFEASIBLE
+                             0  UNBOUNDED
+                             0  REDEFINED
+                             0     ERRORS
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 21:14:46 Page 8
+PROMAT-EP, version didactique : construire pas a pas un modele d equilibre partiel multi-marches
+Range Statistics    SOLVE mini Using MCP From line 308
+
+
+RANGE STATISTICS (ABSOLUTE NON-ZERO FINITE VALUES)
+
+RHS       [min, max] : [ 8.500E+01, 3.318E+02]
+Bound     [min, max] : [        NA,        NA] - Zero values observed as well
+Matrix    [min, max] : [ 4.430E-01, 1.000E+00]
+
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 21:14:46 Page 9
+PROMAT-EP, version didactique : construire pas a pas un modele d equilibre partiel multi-marches
+Model Statistics    SOLVE mini Using MCP From line 308
+
+
+LOOPS                                   ch   c20
+
+
+MODEL STATISTICS
+
+BLOCKS OF EQUATIONS           3     SINGLE EQUATIONS            3
+BLOCKS OF VARIABLES           3     SINGLE VARIABLES            3
+NON ZERO ELEMENTS             5     NON LINEAR N-Z              0
+CODE LENGTH                   0     CONSTANT POOL              16
+
+
+GENERATION TIME      =        0.031 SECONDS      4 MB  55.2.0 1e514efe WEX-WEI
+               L O O P S                 ch c20
+
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 21:14:46 Page 10
+PROMAT-EP, version didactique : construire pas a pas un modele d equilibre partiel multi-marches
+Solution Report     SOLVE mini Using MCP From line 308
+
+
+               S O L V E      S U M M A R Y
+
+     MODEL   mini                
+     TYPE    MCP                 
+     SOLVER  PATH                FROM LINE  308
+
+**** SOLVER STATUS     1 Normal Completion
+**** MODEL STATUS      1 Optimal
+
+ RESOURCE USAGE, LIMIT          0.000 10000000000.000
+ ITERATION COUNT, LIMIT         0    2147483647
+ EVALUATION ERRORS              0             0
+*** This solver runs with a demo license. No commercial use.
+3 row/cols, 5 non-zeros, 55.56% dense.
+
+Path 5.2.01 (Tue Dec 22 03:22:47 2026)
+Written by Todd Munson, Steven Dirkse, Youngdae Kim, and Michael Ferris
+
+
+
+**** REPORT SUMMARY :        0     NONOPT
+                             0 INFEASIBLE
+                             0  UNBOUNDED
+                             0  REDEFINED
+                             0     ERRORS
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 21:14:46 Page 11
+PROMAT-EP, version didactique : construire pas a pas un modele d equilibre partiel multi-marches
+Range Statistics    SOLVE mini Using MCP From line 308
+
+
+RANGE STATISTICS (ABSOLUTE NON-ZERO FINITE VALUES)
+
+RHS       [min, max] : [ 6.500E+01, 3.318E+02]
+Bound     [min, max] : [        NA,        NA] - Zero values observed as well
+Matrix    [min, max] : [ 4.430E-01, 1.000E+00]
+
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 21:14:46 Page 12
+PROMAT-EP, version didactique : construire pas a pas un modele d equilibre partiel multi-marches
+Model Statistics    SOLVE mini Using MCP From line 308
+
+
+LOOPS                                   ch   c40
+
+
+MODEL STATISTICS
+
+BLOCKS OF EQUATIONS           3     SINGLE EQUATIONS            3
+BLOCKS OF VARIABLES           3     SINGLE VARIABLES            3
+NON ZERO ELEMENTS             5     NON LINEAR N-Z              0
+CODE LENGTH                   0     CONSTANT POOL              16
+
+
+GENERATION TIME      =        0.016 SECONDS      4 MB  55.2.0 1e514efe WEX-WEI
+               L O O P S                 ch c40
+
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 21:14:46 Page 13
+PROMAT-EP, version didactique : construire pas a pas un modele d equilibre partiel multi-marches
+Solution Report     SOLVE mini Using MCP From line 308
+
+
+               S O L V E      S U M M A R Y
+
+     MODEL   mini                
+     TYPE    MCP                 
+     SOLVER  PATH                FROM LINE  308
+
+**** SOLVER STATUS     1 Normal Completion
+**** MODEL STATUS      1 Optimal
+
+ RESOURCE USAGE, LIMIT          0.016 10000000000.000
+ ITERATION COUNT, LIMIT         0    2147483647
+ EVALUATION ERRORS              0             0
+*** This solver runs with a demo license. No commercial use.
+3 row/cols, 5 non-zeros, 55.56% dense.
+
+Path 5.2.01 (Tue Dec 22 03:22:47 2026)
+Written by Todd Munson, Steven Dirkse, Youngdae Kim, and Michael Ferris
+
+
+
+**** REPORT SUMMARY :        0     NONOPT
+                             0 INFEASIBLE
+                             0  UNBOUNDED
+                             0  REDEFINED
+                             0     ERRORS
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 21:14:46 Page 14
+PROMAT-EP, version didactique : construire pas a pas un modele d equilibre partiel multi-marches
+Range Statistics    SOLVE mini Using MCP From line 308
+
+
+RANGE STATISTICS (ABSOLUTE NON-ZERO FINITE VALUES)
+
+RHS       [min, max] : [ 4.500E+01, 3.318E+02]
+Bound     [min, max] : [        NA,        NA] - Zero values observed as well
+Matrix    [min, max] : [ 4.430E-01, 1.000E+00]
+
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 21:14:46 Page 15
+PROMAT-EP, version didactique : construire pas a pas un modele d equilibre partiel multi-marches
+Model Statistics    SOLVE mini Using MCP From line 308
+
+
+LOOPS                                   ch   c60
+
+
+MODEL STATISTICS
+
+BLOCKS OF EQUATIONS           3     SINGLE EQUATIONS            3
+BLOCKS OF VARIABLES           3     SINGLE VARIABLES            3
+NON ZERO ELEMENTS             5     NON LINEAR N-Z              0
+CODE LENGTH                   0     CONSTANT POOL              16
+
+
+GENERATION TIME      =        0.000 SECONDS      4 MB  55.2.0 1e514efe WEX-WEI
+               L O O P S                 ch c60
+
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 21:14:46 Page 16
+PROMAT-EP, version didactique : construire pas a pas un modele d equilibre partiel multi-marches
+Solution Report     SOLVE mini Using MCP From line 308
+
+
+               S O L V E      S U M M A R Y
+
+     MODEL   mini                
+     TYPE    MCP                 
+     SOLVER  PATH                FROM LINE  308
+
+**** SOLVER STATUS     1 Normal Completion
+**** MODEL STATUS      1 Optimal
+
+ RESOURCE USAGE, LIMIT          0.032 10000000000.000
+ ITERATION COUNT, LIMIT         0    2147483647
+ EVALUATION ERRORS              0             0
+*** This solver runs with a demo license. No commercial use.
+3 row/cols, 5 non-zeros, 55.56% dense.
+
+Path 5.2.01 (Tue Dec 22 03:22:47 2026)
+Written by Todd Munson, Steven Dirkse, Youngdae Kim, and Michael Ferris
+
+
+
+**** REPORT SUMMARY :        0     NONOPT
+                             0 INFEASIBLE
+                             0  UNBOUNDED
+                             0  REDEFINED
+                             0     ERRORS
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 21:14:46 Page 17
+PROMAT-EP, version didactique : construire pas a pas un modele d equilibre partiel multi-marches
+Range Statistics    SOLVE mini Using MCP From line 308
+
+
+RANGE STATISTICS (ABSOLUTE NON-ZERO FINITE VALUES)
+
+RHS       [min, max] : [ 1.541E+02, 3.318E+02]
+Bound     [min, max] : [        NA,        NA] - Zero values observed as well
+Matrix    [min, max] : [ 4.430E-01, 1.000E+00]
+
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 21:14:46 Page 18
+PROMAT-EP, version didactique : construire pas a pas un modele d equilibre partiel multi-marches
+Model Statistics    SOLVE mini Using MCP From line 308
+
+
+LOOPS                                   ch   m60
+
+
+MODEL STATISTICS
+
+BLOCKS OF EQUATIONS           3     SINGLE EQUATIONS            3
+BLOCKS OF VARIABLES           3     SINGLE VARIABLES            3
+NON ZERO ELEMENTS             5     NON LINEAR N-Z              0
+CODE LENGTH                   0     CONSTANT POOL              16
+
+
+GENERATION TIME      =        0.000 SECONDS      4 MB  55.2.0 1e514efe WEX-WEI
+               L O O P S                 ch m60
+
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 21:14:46 Page 19
+PROMAT-EP, version didactique : construire pas a pas un modele d equilibre partiel multi-marches
+Solution Report     SOLVE mini Using MCP From line 308
+
+
+               S O L V E      S U M M A R Y
+
+     MODEL   mini                
+     TYPE    MCP                 
+     SOLVER  PATH                FROM LINE  308
+
+**** SOLVER STATUS     1 Normal Completion
+**** MODEL STATUS      1 Optimal
+
+ RESOURCE USAGE, LIMIT          0.015 10000000000.000
+ ITERATION COUNT, LIMIT         0    2147483647
+ EVALUATION ERRORS              0             0
+*** This solver runs with a demo license. No commercial use.
+3 row/cols, 5 non-zeros, 55.56% dense.
+
+Path 5.2.01 (Tue Dec 22 03:22:47 2026)
+Written by Todd Munson, Steven Dirkse, Youngdae Kim, and Michael Ferris
+
+
+
+**** REPORT SUMMARY :        0     NONOPT
+                             0 INFEASIBLE
+                             0  UNBOUNDED
+                             0  REDEFINED
+                             0     ERRORS
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 21:14:46 Page 20
+PROMAT-EP, version didactique : construire pas a pas un modele d equilibre partiel multi-marches
+E x e c u t i o n
+
+
+----    320 === ETAPE A : MINI-MODELE A UN MARCHE ===
+            PARAMETER bL                   =        0.443  pente de la demande de legumes (1000 t par FCFA/kg)
+            PARAMETER pInf                 =      154.050  prix plancher (FCFA/kg)
+            PARAMETER pSup                 =      331.800  prix plafond (FCFA/kg)
+
+----    320 PARAMETER tabMini  mini-modele : prix sans bornes, prix d equilibre, quantites (1000 t) et gain des consommateurs (millions FCFA)
+
+           prix        choc   prixLibre     demande  exportati~  importati~   gainConso
+
+c0       237.00                  237.00      150.00
+c20      191.86       20.00      191.86      170.00                             7222.86
+c40      154.05       40.00      146.71      186.75        3.25                13966.71
+c60      154.05       60.00      101.57      186.75       23.25                13966.71
+m60      331.80      -60.00      372.43      108.00                   18.00   -12229.20
+
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 21:14:46 Page 21
+PROMAT-EP, version didactique : construire pas a pas un modele d equilibre partiel multi-marches
+Range Statistics    SOLVE ep Using MCP From line 534
+
+
+RANGE STATISTICS (ABSOLUTE NON-ZERO FINITE VALUES)
+
+RHS       [min, max] : [ 2.446E+01, 2.164E+03]
+Bound     [min, max] : [        NA,        NA] - Zero values observed as well
+Matrix    [min, max] : [ 4.926E-02, 1.126E+01]
+
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 21:14:46 Page 22
+PROMAT-EP, version didactique : construire pas a pas un modele d equilibre partiel multi-marches
+Model Statistics    SOLVE ep Using MCP From line 534
+
+
+LOOPS                                    u   base
+                                *            REF
+
+
+MODEL STATISTICS
+
+BLOCKS OF EQUATIONS           6     SINGLE EQUATIONS          600
+BLOCKS OF VARIABLES           6     SINGLE VARIABLES          600
+NON ZERO ELEMENTS         1,800     NON LINEAR N-Z              0
+CODE LENGTH                   0     CONSTANT POOL              16
+
+
+GENERATION TIME      =        0.000 SECONDS      7 MB  55.2.0 1e514efe WEX-WEI
+               L O O P S                  u base
+                                 *          REF
+
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 21:14:46 Page 23
+PROMAT-EP, version didactique : construire pas a pas un modele d equilibre partiel multi-marches
+Solution Report     SOLVE ep Using MCP From line 534
+
+
+               S O L V E      S U M M A R Y
+
+     MODEL   ep                  
+     TYPE    MCP                 
+     SOLVER  PATH                FROM LINE  534
+
+**** SOLVER STATUS     1 Normal Completion
+**** MODEL STATUS      1 Optimal
+
+ RESOURCE USAGE, LIMIT          0.000 10000000000.000
+ ITERATION COUNT, LIMIT         0    2147483647
+ EVALUATION ERRORS              0             0
+*** This solver runs with a demo license. No commercial use.
+600 row/cols, 1800 non-zeros, 0.50% dense.
+
+Path 5.2.01 (Tue Dec 22 03:22:47 2026)
+Written by Todd Munson, Steven Dirkse, Youngdae Kim, and Michael Ferris
+
+INITIAL POINT STATISTICS
+Maximum of X. . . . . . . . . .  2.2000e+02 var: (P(sorgho,y1,sec))
+Maximum of F. . . . . . . . . .  2.9333e+02 eqn: (eMkt(mais,y20,hum))
+Maximum of Grad F . . . . . . .  1.1259e+01 eqn: (eMkt(mais,y20,nor))
+                                            var: (P(mais,y20,nor))
+
+INITIAL JACOBIAN NORM STATISTICS
+Maximum Row Norm. . . . . . . .  1.4088e+01 eqn: (eMkt(mais,y20,hum))
+Minimum Row Norm. . . . . . . .  1.6024e+00 eqn: (eMkt(sorgho,y1,sec))
+Maximum Column Norm . . . . . .  1.5011e+01 var: (P(mais,y20,nor))
+Minimum Column Norm . . . . . .  1.4847e+00 var: (P(sorgho,y1,sec))
+
+FINAL STATISTICS
+Inf-Norm of Complementarity . .  1.6896e-13 eqn: (eMkt(mais,y12,hum))
+Inf-Norm of Normal Map. . . . .  9.0949e-13 eqn: (eMkt(mais,y19,sec))
+Inf-Norm of Minimum Map . . . .  9.0949e-13 eqn: (eMkt(mais,y19,sec))
+Inf-Norm of Fischer Function. .  9.0949e-13 eqn: (eMkt(mais,y19,sec))
+Inf-Norm of Grad Fischer Fcn. .  9.2944e-12 eqn: (eMkt(mais,y19,sec))
+Two-Norm of Grad Fischer Fcn. .  1.6176e-11
+
+FINAL POINT STATISTICS
+Maximum of X. . . . . . . . . .  2.9700e+02 var: (P(sorgho,y1,sec))
+Maximum of F. . . . . . . . . .  7.0510e+01 eqn: (eMkt(sorgho,y20,hum))
+Maximum of Grad F . . . . . . .  1.1259e+01 eqn: (eMkt(mais,y20,nor))
+                                            var: (P(mais,y20,nor))
+
+
+
+**** REPORT SUMMARY :        0     NONOPT
+                             0 INFEASIBLE
+                             0  UNBOUNDED
+                             0  REDEFINED
+                             0     ERRORS
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 21:14:46 Page 24
+PROMAT-EP, version didactique : construire pas a pas un modele d equilibre partiel multi-marches
+Range Statistics    SOLVE ep Using MCP From line 534
+
+
+RANGE STATISTICS (ABSOLUTE NON-ZERO FINITE VALUES)
+
+RHS       [min, max] : [ 2.400E-01, 2.165E+03]
+Bound     [min, max] : [        NA,        NA] - Zero values observed as well
+Matrix    [min, max] : [ 4.926E-02, 1.200E+01]
+
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 21:14:46 Page 25
+PROMAT-EP, version didactique : construire pas a pas un modele d equilibre partiel multi-marches
+Model Statistics    SOLVE ep Using MCP From line 534
+
+
+LOOPS                                    u   base
+                                *            P1
+
+
+MODEL STATISTICS
+
+BLOCKS OF EQUATIONS           6     SINGLE EQUATIONS          821
+BLOCKS OF VARIABLES           6     SINGLE VARIABLES          821
+NON ZERO ELEMENTS         2,990     NON LINEAR N-Z              0
+CODE LENGTH                   0     CONSTANT POOL              16
+
+
+GENERATION TIME      =        0.016 SECONDS      7 MB  55.2.0 1e514efe WEX-WEI
+               L O O P S                  u base
+                                 *          P1
+
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 21:14:46 Page 26
+PROMAT-EP, version didactique : construire pas a pas un modele d equilibre partiel multi-marches
+Solution Report     SOLVE ep Using MCP From line 534
+
+
+               S O L V E      S U M M A R Y
+
+     MODEL   ep                  
+     TYPE    MCP                 
+     SOLVER  PATH                FROM LINE  534
+
+**** SOLVER STATUS     1 Normal Completion
+**** MODEL STATUS      1 Optimal
+
+ RESOURCE USAGE, LIMIT          0.015 10000000000.000
+ ITERATION COUNT, LIMIT       180    2147483647
+ EVALUATION ERRORS              0             0
+*** This solver runs with a demo license. No commercial use.
+821 row/cols, 2990 non-zeros, 0.44% dense.
+
+Path 5.2.01 (Tue Dec 22 03:22:47 2026)
+Written by Todd Munson, Steven Dirkse, Youngdae Kim, and Michael Ferris
+
+INITIAL POINT STATISTICS
+Maximum of X. . . . . . . . . .  2.9700e+02 var: (P(sorgho,y1,sec))
+Maximum of F. . . . . . . . . .  1.5585e+03 eqn: (eAct(leg,irr,cs,y4))
+Maximum of Grad F . . . . . . .  1.2000e+01 eqn: (eWat(y4))
+                                            var: (XA(rizl,irr,cs,y4))
+
+INITIAL JACOBIAN NORM STATISTICS
+Maximum Row Norm. . . . . . . .  2.3500e+01 eqn: (eWat(y4))
+Minimum Row Norm. . . . . . . .  1.6024e+00 eqn: (eMkt(sorgho,y1,sec))
+Maximum Column Norm . . . . . .  3.6200e+01 var: (XA(leg,irr,cs,y4))
+Minimum Column Norm . . . . . .  1.4847e+00 var: (P(sorgho,y1,sec))
+
+FINAL STATISTICS
+Inf-Norm of Complementarity . .  1.5424e-07 eqn: (eLand(irr,cs,y4))
+Inf-Norm of Normal Map. . . . .  1.5424e-07 eqn: (eLand(irr,cs,y4))
+Inf-Norm of Minimum Map . . . .  1.5424e-07 eqn: (eLand(irr,cs,y4))
+Inf-Norm of Fischer Function. .  1.5424e-07 eqn: (eLand(irr,cs,y4))
+Inf-Norm of Grad Fischer Fcn. .  3.0335e-07 eqn: (eAct(leg,irr,cs,y4))
+Two-Norm of Grad Fischer Fcn. .  4.5756e-07
+
+FINAL POINT STATISTICS
+Maximum of X. . . . . . . . . .  1.4886e+03 var: (RL(irr,cs,y4))
+Maximum of F. . . . . . . . . .  1.3794e+03 eqn: (eAct(rizl,irr,cs,y4))
+Maximum of Grad F . . . . . . .  1.2000e+01 eqn: (eWat(y4))
+                                            var: (XA(rizl,irr,cs,y4))
+
+
+
+**** REPORT SUMMARY :        0     NONOPT
+                             0 INFEASIBLE
+                             0  UNBOUNDED
+                             0  REDEFINED
+                             0     ERRORS
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 21:14:46 Page 27
+PROMAT-EP, version didactique : construire pas a pas un modele d equilibre partiel multi-marches
+Range Statistics    SOLVE ep Using MCP From line 534
+
+
+RANGE STATISTICS (ABSOLUTE NON-ZERO FINITE VALUES)
+
+RHS       [min, max] : [ 8.494E-01, 2.164E+03]
+Bound     [min, max] : [        NA,        NA] - Zero values observed as well
+Matrix    [min, max] : [ 4.926E-02, 1.126E+01]
+
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 21:14:46 Page 28
+PROMAT-EP, version didactique : construire pas a pas un modele d equilibre partiel multi-marches
+Model Statistics    SOLVE ep Using MCP From line 534
+
+
+LOOPS                                    u   base
+                                *            BF
+
+
+MODEL STATISTICS
+
+BLOCKS OF EQUATIONS           6     SINGLE EQUATIONS          685
+BLOCKS OF VARIABLES           6     SINGLE VARIABLES          685
+NON ZERO ELEMENTS         2,208     NON LINEAR N-Z              0
+CODE LENGTH                   0     CONSTANT POOL              16
+
+
+GENERATION TIME      =        0.031 SECONDS      7 MB  55.2.0 1e514efe WEX-WEI
+               L O O P S                  u base
+                                 *          BF
+
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 21:14:46 Page 29
+PROMAT-EP, version didactique : construire pas a pas un modele d equilibre partiel multi-marches
+Solution Report     SOLVE ep Using MCP From line 534
+
+
+               S O L V E      S U M M A R Y
+
+     MODEL   ep                  
+     TYPE    MCP                 
+     SOLVER  PATH                FROM LINE  534
+
+**** SOLVER STATUS     1 Normal Completion
+**** MODEL STATUS      1 Optimal
+
+ RESOURCE USAGE, LIMIT          0.031 10000000000.000
+ ITERATION COUNT, LIMIT        18    2147483647
+ EVALUATION ERRORS              0             0
+*** This solver runs with a demo license. No commercial use.
+685 row/cols, 2208 non-zeros, 0.47% dense.
+
+Path 5.2.01 (Tue Dec 22 03:22:47 2026)
+Written by Todd Munson, Steven Dirkse, Youngdae Kim, and Michael Ferris
+
+INITIAL POINT STATISTICS
+Maximum of X. . . . . . . . . .  1.0577e+03 var: (RL(bfa,cs,y4))
+Maximum of F. . . . . . . . . .  9.8959e+02 eqn: (eAct(mais,bfa,cs,y4))
+Maximum of Grad F . . . . . . .  1.1259e+01 eqn: (eMkt(mais,y20,nor))
+                                            var: (P(mais,y20,nor))
+
+INITIAL JACOBIAN NORM STATISTICS
+Maximum Row Norm. . . . . . . .  1.5888e+01 eqn: (eMkt(mais,y20,hum))
+Minimum Row Norm. . . . . . . .  1.6024e+00 eqn: (eMkt(sorgho,y1,sec))
+Maximum Column Norm . . . . . .  2.3880e+01 var: (XA(leg,bfa,cs,y4))
+Minimum Column Norm . . . . . .  1.4847e+00 var: (P(sorgho,y1,sec))
+
+FINAL STATISTICS
+Inf-Norm of Complementarity . .  1.2071e-12 eqn: (eAct(leg,bfa,cs,y5))
+Inf-Norm of Normal Map. . . . .  9.0949e-13 eqn: (eMkt(mais,y20,sec))
+Inf-Norm of Minimum Map . . . .  9.0949e-13 eqn: (eMkt(mais,y20,sec))
+Inf-Norm of Fischer Function. .  9.0949e-13 eqn: (eMkt(mais,y20,sec))
+Inf-Norm of Grad Fischer Fcn. .  9.7439e-12 eqn: (eMkt(mais,y20,sec))
+Two-Norm of Grad Fischer Fcn. .  1.9097e-11
+
+FINAL POINT STATISTICS
+Maximum of X. . . . . . . . . .  1.0428e+03 var: (RL(bfa,cs,y4))
+Maximum of F. . . . . . . . . .  9.7461e+02 eqn: (eAct(mais,bfa,cs,y4))
+Maximum of Grad F . . . . . . .  1.1259e+01 eqn: (eMkt(mais,y20,nor))
+                                            var: (P(mais,y20,nor))
+
+
+
+**** REPORT SUMMARY :        0     NONOPT
+                             0 INFEASIBLE
+                             0  UNBOUNDED
+                             0  REDEFINED
+                             0     ERRORS
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 21:14:46 Page 30
+PROMAT-EP, version didactique : construire pas a pas un modele d equilibre partiel multi-marches
+Range Statistics    SOLVE ep Using MCP From line 534
+
+
+RANGE STATISTICS (ABSOLUTE NON-ZERO FINITE VALUES)
+
+RHS       [min, max] : [ 4.165E-01, 2.165E+03]
+Bound     [min, max] : [        NA,        NA] - Zero values observed as well
+Matrix    [min, max] : [ 4.926E-02, 1.200E+01]
+
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 21:14:46 Page 31
+PROMAT-EP, version didactique : construire pas a pas un modele d equilibre partiel multi-marches
+Model Statistics    SOLVE ep Using MCP From line 534
+
+
+LOOPS                                    u   base
+                                *            IR
+
+
+MODEL STATISTICS
+
+BLOCKS OF EQUATIONS           6     SINGLE EQUATIONS          736
+BLOCKS OF VARIABLES           6     SINGLE VARIABLES          736
+NON ZERO ELEMENTS         2,582     NON LINEAR N-Z              0
+CODE LENGTH                   0     CONSTANT POOL              16
+
+
+GENERATION TIME      =        0.000 SECONDS      8 MB  55.2.0 1e514efe WEX-WEI
+               L O O P S                  u base
+                                 *          IR
+
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 21:14:46 Page 32
+PROMAT-EP, version didactique : construire pas a pas un modele d equilibre partiel multi-marches
+Solution Report     SOLVE ep Using MCP From line 534
+
+
+               S O L V E      S U M M A R Y
+
+     MODEL   ep                  
+     TYPE    MCP                 
+     SOLVER  PATH                FROM LINE  534
+
+**** SOLVER STATUS     1 Normal Completion
+**** MODEL STATUS      1 Optimal
+
+ RESOURCE USAGE, LIMIT          0.016 10000000000.000
+ ITERATION COUNT, LIMIT        98    2147483647
+ EVALUATION ERRORS              0             0
+*** This solver runs with a demo license. No commercial use.
+736 row/cols, 2582 non-zeros, 0.48% dense.
+
+Path 5.2.01 (Tue Dec 22 03:22:47 2026)
+Written by Todd Munson, Steven Dirkse, Youngdae Kim, and Michael Ferris
+
+INITIAL POINT STATISTICS
+Maximum of X. . . . . . . . . .  2.9700e+02 var: (P(sorgho,y1,sec))
+Maximum of F. . . . . . . . . .  1.4697e+03 eqn: (eAct(leg,irr,cs,y4))
+Maximum of Grad F . . . . . . .  1.2000e+01 eqn: (eWat(y4))
+                                            var: (XA(rizl,irr,cs,y4))
+
+INITIAL JACOBIAN NORM STATISTICS
+Maximum Row Norm. . . . . . . .  2.3500e+01 eqn: (eWat(y4))
+Minimum Row Norm. . . . . . . .  1.6024e+00 eqn: (eMkt(sorgho,y1,sec))
+Maximum Column Norm . . . . . .  3.6200e+01 var: (XA(leg,irr,cs,y4))
+Minimum Column Norm . . . . . .  1.4847e+00 var: (P(sorgho,y1,sec))
+
+FINAL STATISTICS
+Inf-Norm of Complementarity . .  2.6637e-07 eqn: (eLand(irr,cs,y4))
+Inf-Norm of Normal Map. . . . .  2.6637e-07 eqn: (eLand(irr,cs,y4))
+Inf-Norm of Minimum Map . . . .  2.6637e-07 eqn: (eLand(irr,cs,y4))
+Inf-Norm of Fischer Function. .  2.6637e-07 eqn: (eLand(irr,cs,y4))
+Inf-Norm of Grad Fischer Fcn. .  5.2792e-07 eqn: (eAct(leg,irr,cs,y4))
+Two-Norm of Grad Fischer Fcn. .  6.5055e-07
+
+FINAL POINT STATISTICS
+Maximum of X. . . . . . . . . .  1.5026e+03 var: (RL(irr,cs,y4))
+Maximum of F. . . . . . . . . .  1.3879e+03 eqn: (eAct(rizl,irr,cs,y4))
+Maximum of Grad F . . . . . . .  1.2000e+01 eqn: (eWat(y4))
+                                            var: (XA(rizl,irr,cs,y4))
+
+
+
+**** REPORT SUMMARY :        0     NONOPT
+                             0 INFEASIBLE
+                             0  UNBOUNDED
+                             0  REDEFINED
+                             0     ERRORS
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 21:14:46 Page 33
+PROMAT-EP, version didactique : construire pas a pas un modele d equilibre partiel multi-marches
+Range Statistics    SOLVE ep Using MCP From line 534
+
+
+RANGE STATISTICS (ABSOLUTE NON-ZERO FINITE VALUES)
+
+RHS       [min, max] : [ 1.560E-01, 2.168E+03]
+Bound     [min, max] : [        NA,        NA] - Zero values observed as well
+Matrix    [min, max] : [ 4.926E-02, 1.200E+01]
+
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 21:14:46 Page 34
+PROMAT-EP, version didactique : construire pas a pas un modele d equilibre partiel multi-marches
+Model Statistics    SOLVE ep Using MCP From line 534
+
+
+LOOPS                                    u   base
+                                *            CN
+
+
+MODEL STATISTICS
+
+BLOCKS OF EQUATIONS           6     SINGLE EQUATIONS          821
+BLOCKS OF VARIABLES           6     SINGLE VARIABLES          821
+NON ZERO ELEMENTS         2,990     NON LINEAR N-Z              0
+CODE LENGTH                   0     CONSTANT POOL              16
+
+
+GENERATION TIME      =        0.000 SECONDS      8 MB  55.2.0 1e514efe WEX-WEI
+               L O O P S                  u base
+                                 *          CN
+
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 21:14:46 Page 35
+PROMAT-EP, version didactique : construire pas a pas un modele d equilibre partiel multi-marches
+Solution Report     SOLVE ep Using MCP From line 534
+
+
+               S O L V E      S U M M A R Y
+
+     MODEL   ep                  
+     TYPE    MCP                 
+     SOLVER  PATH                FROM LINE  534
+
+**** SOLVER STATUS     1 Normal Completion
+**** MODEL STATUS      1 Optimal
+
+ RESOURCE USAGE, LIMIT          0.016 10000000000.000
+ ITERATION COUNT, LIMIT         0    2147483647
+ EVALUATION ERRORS              0             0
+*** This solver runs with a demo license. No commercial use.
+821 row/cols, 2990 non-zeros, 0.44% dense.
+
+Path 5.2.01 (Tue Dec 22 03:22:47 2026)
+Written by Todd Munson, Steven Dirkse, Youngdae Kim, and Michael Ferris
+
+INITIAL POINT STATISTICS
+Maximum of X. . . . . . . . . .  1.5026e+03 var: (RL(irr,cs,y4))
+Maximum of F. . . . . . . . . .  1.3786e+03 eqn: (eAct(rizl,irr,cs,y4))
+Maximum of Grad F . . . . . . .  1.2000e+01 eqn: (eWat(y4))
+                                            var: (XA(rizl,irr,cs,y4))
+
+INITIAL JACOBIAN NORM STATISTICS
+Maximum Row Norm. . . . . . . .  2.3500e+01 eqn: (eWat(y4))
+Minimum Row Norm. . . . . . . .  1.6024e+00 eqn: (eMkt(sorgho,y1,sec))
+Maximum Column Norm . . . . . .  3.6200e+01 var: (XA(leg,irr,cs,y4))
+Minimum Column Norm . . . . . .  1.4847e+00 var: (P(sorgho,y1,sec))
+
+FINAL STATISTICS
+Inf-Norm of Complementarity . .  1.6371e-12 eqn: (eAct(leg,irr,cs,y12))
+Inf-Norm of Normal Map. . . . .  6.8212e-13 eqn: (eMkt(mais,y15,nor))
+Inf-Norm of Minimum Map . . . .  6.8212e-13 eqn: (eMkt(mais,y15,nor))
+Inf-Norm of Fischer Function. .  6.8212e-13 eqn: (eMkt(mais,y15,nor))
+Inf-Norm of Grad Fischer Fcn. .  7.2243e-12 eqn: (eMkt(mais,y15,nor))
+Two-Norm of Grad Fischer Fcn. .  1.7449e-11
+
+FINAL POINT STATISTICS
+Maximum of X. . . . . . . . . .  1.4777e+03 var: (RL(irr,cs,y4))
+Maximum of F. . . . . . . . . .  1.3562e+03 eqn: (eAct(rizl,irr,cs,y4))
+Maximum of Grad F . . . . . . .  1.2000e+01 eqn: (eWat(y4))
+                                            var: (XA(rizl,irr,cs,y4))
+
+
+
+**** REPORT SUMMARY :        0     NONOPT
+                             0 INFEASIBLE
+                             0  UNBOUNDED
+                             0  REDEFINED
+                             0     ERRORS
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 21:14:46 Page 36
+PROMAT-EP, version didactique : construire pas a pas un modele d equilibre partiel multi-marches
+E x e c u t i o n
+
+
+----    764 === ETAPE 1 : CALIBRAGE ===
+
+----    764 PARAMETER tabCal  calibrage : prix par etat climatique (FCFA/kg) et constante de la demande (1000 t)
+
+               sec         nor         hum          KD
+
+rizl        177.63      160.31      141.75 7.96984E-14
+mais        214.29      179.51      146.68 -7.5649E-14
+sorgho      297.00      209.00      165.00       -7.48
+leg         237.00      237.00      237.00
+
+
+----    765 === ETAPE 2 : CONTROLE DES RESOLUTIONS ===
+
+----    765 PARAMETER tabStat  controle des resolutions
+
+Calibrages         524,    CalibragesResolus  524,    Equilibres        1597,    EquilibresTrouves 1597
+
+
+----    766 === ETAPE 3 : RESULTATS PAR SCENARIO (millions FCFA) ===
+
+----    766 PARAMETER tabSc  synthese des scenarios (millions FCFA)
+
+         BF_ha      IRR_ha      Invest   Avant_y10       VAN_6      VAN_10      VAN_12     TRE_pct     RatioAC    CoutCrit
+
+P1      6000.0      1200.0     30324.0      3259.8     -8718.7    -11690.2    -12442.5         1.1         0.7         0.7
+BF     14156.9                 30324.0      4044.3     -1513.1     -7404.3     -9156.8         5.3         1.0         0.9
+IR                  2082.7     30324.0      2616.0    -14491.1    -15159.6    -15122.6        -3.7         0.6         0.4
+CN      6500.0      6000.0    101283.0      8129.6    -49938.1    -48554.3    -47189.5        -6.0         0.5         0.4
+
+
+----    766 PARAMETER tabDec  valeur actuelle a 6 % par agent (millions FCFA)
+
+     avantages       couts       VAN_6  Consommat~  ProdEnPla~  Perimetres  EtatRecet~
+
+P1     25732.6    -34451.3     -8718.7     49100.3    -47320.2     24760.5      -808.0
+BF     32053.8    -33566.9     -1513.1     69261.4    -65847.7     30546.3     -1906.3
+IR     20610.7    -35101.8    -14491.1     34655.4    -33598.0     19553.4 -4.70881E-2
+CN     57479.1   -107417.2    -49938.1    118785.0   -107793.7     47245.2      -757.5
+
+
+----    767 === ETAPE 4 : PRIX, RIZ, ASSOLEMENT ET RENTES ===
+
+----    767 PARAMETER tabPrix  prix moyen (FCFA/kg)
+
+                    y5         y10         y20
+
+REF.rizl         160.0       160.0       160.0
+REF.mais         180.0       180.0       180.0
+REF.sorgho       220.0       220.0       220.0
+REF.leg          237.0       237.0       237.0
+P1 .rizl         157.0       156.0       157.1
+P1 .mais         179.9       179.8       179.9
+P1 .sorgho       220.0       220.0       220.0
+P1 .leg          220.1       214.5       221.4
+BF .rizl         152.9       150.5       153.2
+BF .mais         180.0       180.0       180.0
+BF .sorgho       220.0       220.0       220.0
+BF .leg          215.5       208.4       217.2
+IR .rizl         160.0       160.0       160.0
+IR .mais         179.8       179.7       179.8
+IR .sorgho       220.0       220.1       220.0
+IR .leg          223.4       219.0       224.5
+CN .rizl         158.7       155.7       156.9
+CN .mais         179.7       179.1       179.3
+CN .sorgho       220.1       220.2       220.1
+CN .leg          217.4       171.9       192.0
+
+
+----    767 PARAMETER tabVar  variation du prix moyen par rapport a REF (%)
+
+                   y5         y10         y20
+
+P1.rizl         -1.86       -2.51       -1.80
+P1.mais         -0.07       -0.10       -0.07
+P1.sorgho        0.01        0.02        0.01
+P1.leg          -7.15       -9.51       -6.57
+BF.rizl         -4.41       -5.96       -4.26
+BF.mais                           2.22045E-14
+BF.leg          -9.08      -12.08       -8.34
+IR.rizl          0.02        0.02        0.02
+IR.mais         -0.13       -0.18       -0.13
+IR.sorgho        0.02        0.03        0.02
+IR.leg          -5.73       -7.61       -5.26
+CN.rizl         -0.79       -2.67       -1.91
+CN.mais         -0.15       -0.51       -0.37
+CN.sorgho        0.03        0.09        0.06
+CN.leg          -8.27      -27.48      -18.98
+
+
+----    767 PARAMETER tabPk  prix par etat climatique en annee 10 (FCFA/kg)
+
+                   sec         nor         hum
+
+REF.rizl         177.6       160.3       141.8
+REF.mais         214.3       179.5       146.7
+REF.sorgho       297.0       209.0       165.0
+REF.leg          237.0       237.0       237.0
+P1 .rizl         173.4       156.1       138.3
+P1 .mais         214.1       179.3       146.5
+P1 .sorgho       297.0       209.1       165.0
+P1 .leg          216.7       213.7       213.7
+BF .rizl         167.6       150.4       133.5
+BF .mais         214.3       179.5       146.7
+BF .sorgho       297.0       209.0       165.0
+BF .leg          212.8       206.9       206.9
+IR .rizl         177.7       160.3       141.8
+IR .mais         213.9       179.2       146.4
+IR .sorgho       297.0       209.1       165.0
+IR .leg          219.5       218.8       218.8
+CN .rizl         173.1       155.8       138.1
+CN .mais         213.3       178.6       145.9
+CN .sorgho       297.0       209.4       165.0
+CN .leg          175.6       170.6       170.6
+
+
+----    767 PARAMETER tabRiz  riz en annee 10 (1000 t d equivalent paddy)
+
+       RizLocal   RizLocSec  RizImporte    Autosuff  FactureCAF
+
+REF       243.2       208.6       451.1        35.0     82775.1
+P1        251.1       216.9       446.8        36.0     81981.8
+BF        261.9       228.3       440.9        37.3     80903.4
+IR        243.1       208.6       451.1        35.0     82775.1
+CN        251.6       217.5       446.4        36.0     81915.6
+
+
+----    767 PARAMETER tabAct  assolement des amenagements nouveaux en annee 10 (1000 ha)
+
+          rizl        mais         leg         leg
+           bfa         irr         bfa         irr
+           hiv         hiv          cs          cs
+
+P1       4.800       0.960       1.440       0.960
+BF      11.325                   3.398
+IR                   1.666                   1.666
+CN       5.200       4.800       1.560       4.800
+
+
+----    767 PARAMETER tabRente  rentes en annee 10 (1000 FCFA/ha ; eau : FCFA/m3)
+
+     BF_pluies   BF_contre  IRR_pluies  IRR_contre
+
+P1       154.0       937.6       172.0      1334.7
+BF       134.2       889.9
+IR                               171.7      1379.3
+CN       156.5       608.3       184.1       911.8
+
+
+----    768 === ETAPE 5 : SENSIBILITE ===
+
+----    768 PARAMETER tabSens  sensibilite : VAN a 6 % (millions FCFA), TRE (%) et variation des prix de P1 en annee 10 (%)
+
+          dP_riz      dP_leg      VAN_P1      TRE_P1      VAN_BF      TRE_BF      VAN_IR      TRE_IR
+
+base        -2.5        -9.5     -8718.7         1.1     -1513.1         5.3    -14491.1        -3.7
+s1          -2.5        -9.5    -16381.6        -1.6     -9290.5         2.4    -22069.9        -6.0
+s2          -2.5        -9.5    -23278.3        -3.4    -16290.1         0.4    -28890.9        -7.6
+s3          -2.5        -9.5     -1055.7         5.2      6264.2         9.7     -6912.2        -0.1
+s4          -1.6        -7.6    -20401.7        -9.4    -19307.3        -6.9    -21433.2       -11.8
+s5          -3.5       -11.4      2796.1         7.3     15865.1        12.3     -7633.9         1.5
+s6          -1.3        -7.1    -15501.8        -4.0    -10075.2         0.6    -19673.8        -9.3
+s7          -2.5        -9.5     -9793.9        -0.6     -3984.4         3.9    -14433.6        -6.6
+s8          -2.5        -9.5    -12447.1        -1.5     -8044.5         1.9    -16157.8        -5.2
+s9          -2.5        -9.3     -8795.8         1.1     -1798.9         5.2    -14401.7        -3.6
+s10         -0.3        -9.5    -10943.6        -0.4     -6355.2         2.8    -14491.1        -3.7
+s11         -4.4       -14.6     -9556.6         0.6     -3158.9         4.5    -15054.8        -4.2
+s12         -1.8        -7.0     -8312.1         1.4      -733.3         5.7    -14224.0        -3.4
+s13         -3.0       -13.6     -9588.8         0.6     -3115.3         4.5    -14943.6        -4.1
+s14         -2.2        -7.3     -8217.5         1.4      -558.8         5.7    -14247.3        -3.5
+s15         -3.5       -13.8     -9642.5         0.5     -3251.8         4.4    -15044.8        -4.3
+s16         -2.8       -10.5     -8921.1         1.0     -1900.8         5.1    -14611.4        -3.8
+s17         -3.1        -9.5     -7841.9         1.7      1384.7         6.6    -15002.4        -4.1
+s18         -2.9        -9.5     -9946.8         0.3     -4410.9         3.9    -14491.1        -3.7
+s19         -2.9        -9.5     -9461.7         0.6     -1547.2         5.3    -15974.0        -5.1
+s20         -2.5        -9.5     -8717.3         1.1     -1439.8         5.3    -14491.1        -3.7
+s21  -5.91634E-3        -9.5     -7826.3         1.7      1027.4         6.5    -14499.2        -3.7
+s22  -8.27623E-3       -19.7     -9763.4         0.4     -2102.1         5.0    -15743.8        -5.0
+s23         -2.5        -9.5     -7915.0         1.6       393.2         6.2    -14498.4        -3.7
+
+
+----    769 === ETAPE 6 : MONTE-CARLO (500 tirages) ===
+
+----    769 PARAMETER tabMC  Monte-Carlo : VAN a 6 % (millions FCFA) et TRE (%)
+
+       Tirages      VANmoy      VANect      VANmin      VANmax    P_VANneg      TREmoy     P_TRE_6    P_TRE_12
+
+P1       500.0    -16391.9      6672.3    -34521.2      2477.0        99.6        -5.3        99.6       100.0
+BF       500.0    -11366.7      9028.3    -34506.6     16126.1        89.4        -0.9        89.4        99.8
+
+
+----    771 === ETAPE C : MARCHES DE L ANNEE 10 ===
+
+----    771 PARAMETER tabMarche  annee 10 : prix (FCFA/kg) et quantites (1000 t) ; ecart = offre totale - demande
+
+                      prix     demande  exportati~  importati~  offreEnPl~  amenageme~       ecart
+
+REF.rizl  .sec      177.63      208.61                              208.61
+REF.rizl  .nor      160.31      242.57                              242.57             -2.8422E-14
+REF.rizl  .hum      141.75      278.96                              278.96             -5.6843E-14
+REF.mais  .sec      214.29     1221.71                             1221.71
+REF.mais  .nor      179.51     1420.60                             1420.60             -4.5475E-13
+REF.mais  .hum      146.68     1633.69                             1633.69             2.27374E-13
+REF.sorgho.sec      297.00      398.65                    9.65      389.00
+REF.sorgho.nor      209.00      452.33                              452.33
+REF.sorgho.hum      165.00      469.16       51.01                  520.18             5.68434E-14
+REF.leg   .sec      237.00      217.17                              217.17             2.84217E-14
+REF.leg   .nor      237.00      217.17                              217.17             2.84217E-14
+REF.leg   .hum      237.00      217.17                              217.17             2.84217E-14
+P1 .rizl  .sec      173.39      216.92                              200.45       16.47 2.84217E-14
+P1 .rizl  .nor      156.12      250.79                              233.08       17.71 5.68434E-14
+P1 .rizl  .hum      138.28      285.75                              268.04       17.71 -5.6843E-14
+P1 .mais  .sec      214.09     1223.18                             1220.76        2.42
+P1 .mais  .nor      179.33     1421.99                             1419.49        2.50 -4.5475E-13
+P1 .mais  .hum      146.52     1634.91                             1632.41        2.50
+P1 .sorgho.sec      297.00      398.52                    9.68      388.84
+P1 .sorgho.nor      209.08      452.14                              452.14             -5.6843E-14
+P1 .sorgho.hum      165.00      469.06       50.91                  519.96
+P1 .leg   .sec      216.69      230.20                              210.98       19.22 -6.1220E-11
+P1 .leg   .nor      213.73      232.10                              210.98       21.12 -6.8155E-11
+P1 .leg   .hum      213.73      232.10                              210.98       21.12 -6.8212E-11
+BF .rizl  .sec      167.59      228.30                              189.44       38.87 -1.1369E-13
+BF .rizl  .nor      150.37      262.07                              220.27       41.79
+BF .rizl  .hum      133.51      295.11                              253.32       41.79 -5.6843E-14
+BF .mais  .sec      214.29     1221.71                             1221.71
+BF .mais  .nor      179.51     1420.60                             1420.60             -4.5475E-13
+BF .mais  .hum      146.68     1633.69                             1633.69             -2.2737E-13
+BF .sorgho.sec      297.00      398.65                    9.65      389.00
+BF .sorgho.nor      209.00      452.33                              452.33
+BF .sorgho.hum      165.00      469.16       51.01                  520.18             5.68434E-14
+BF .leg   .sec      212.83      232.68                              209.31       23.38 5.68434E-14
+BF .leg   .nor      206.89      236.49                              209.31       27.18 5.68434E-14
+BF .leg   .hum      206.89      236.49                              209.31       27.18 5.68434E-14
+IR .rizl  .sec      177.66      208.55                              208.55
+IR .rizl  .nor      160.35      242.50                              242.50             8.52651E-14
+IR .rizl  .hum      141.79      278.88                              278.88             5.68434E-14
+IR .mais  .sec      213.94     1224.26                             1220.06        4.20
+IR .mais  .nor      179.20     1423.01                             1418.68        4.33 -4.5475E-13
+IR .mais  .hum      146.40     1635.81                             1631.48        4.33 -2.2737E-13
+IR .sorgho.sec      297.00      398.43                    9.70      388.73             -5.6843E-14
+IR .sorgho.nor      209.13      452.01                              452.01
+IR .sorgho.hum      165.00      468.98       50.83                  519.81
+IR .leg   .sec      219.54      228.38                              212.21       16.16 -1.5530E-10
+IR .leg   .nor      218.76      228.88                              212.21       16.66 -1.6229E-10
+IR .leg   .hum      218.76      228.88                              212.21       16.66 -1.6229E-10
+CN .rizl  .sec      173.11      217.47                              199.63       17.84 1.13687E-13
+CN .rizl  .nor      155.85      251.32                              232.13       19.19
+CN .rizl  .hum      138.09      286.13                              266.95       19.19
+CN .mais  .sec      213.29     1229.06                             1216.95       12.11 -4.5475E-13
+CN .mais  .nor      178.60     1427.54                             1415.06       12.48 -6.8212E-13
+CN .mais  .hum      145.85     1639.80                             1627.32       12.48
+CN .sorgho.sec      297.00      398.01                    9.80      388.21             5.68434E-14
+CN .sorgho.nor      209.38      451.41                              451.41
+CN .sorgho.hum      165.00      468.63       50.50                  519.12             -5.6843E-14
+CN .leg   .sec      175.60      256.56                              199.27       57.29 5.68434E-14
+CN .leg   .nor      170.63      259.75                              199.27       60.48
+CN .leg   .hum      170.63      259.75                              199.27       60.48
+
+
+----    771 PARAMETER tabTrap  legumes, annee 10, annee normale : gain des consommateurs par le trapeze (millions FCFA)
+
+       prixRef      prixP1      demRef       demP1        gain
+
+P1      237.00      213.73      217.17      232.10     5227.38
+BF      237.00      206.89      217.17      236.49     6829.29
+IR      237.00      218.76      217.17      228.88     4068.19
+CN      237.00      170.63      217.17      259.75    15827.62
+
+
+----    772 === ETAPE D : FLUX PAR AGENT ET DICHOTOMIE ===
+
+----    772 PARAMETER tabFlux  flux du jeu de reference (millions FCFA) ; facteur = 1/1,06^t
+
+              cons        prod        peri        etat   avantages       couts         net     facteur   actualise
+
+P1.y1  3.81988E-11 -4.2292E-11                         -3.6380E-12      6297.6     -6297.6         0.9     -5941.1
+P1.y2  -4.1837E-11 3.50155E-11                         -7.2760E-12             -7.2760E-12         0.9 -6.4756E-12
+P1.y3  -1.2733E-11 8.86757E-12                         -3.6380E-12     12013.2    -12013.2         0.8    -10086.5
+P1.y4       1540.3     -1520.7       864.4       -25.8       858.2     12380.7    -11522.5         0.8     -9126.9
+P1.y5       3900.1     -3781.8      2022.7       -64.5      2076.5       735.0      1341.5         0.7      1002.4
+P1.y6       5501.3     -5277.8      2716.1       -90.2      2849.3       735.0      2114.3         0.7      1490.5
+P1.y7       6305.7     -6024.3      3052.2      -103.1      3230.5       735.0      2495.5         0.7      1659.6
+P1.y8       6298.5     -6027.3      3072.5      -103.1      3240.6       735.0      2505.6         0.6      1572.0
+P1.y9       6291.5     -6030.1      3092.1      -103.1      3250.4       735.0      2515.4         0.6      1488.8
+P1.y10      6284.8     -6032.8      3110.9      -103.1      3259.8       735.0      2524.8         0.6      1409.8
+P1.y11      6278.4     -6035.5      3129.1      -103.1      3268.9       735.0      2533.9         0.5      1334.8
+P1.y12      6272.1     -6038.0      3146.6      -103.1      3277.6       735.0      2542.6         0.5      1263.6
+P1.y13      6266.1     -6040.4      3163.5      -103.1      3286.0      3735.0      -449.0         0.5      -210.5
+P1.y14      6260.3     -6042.8      3179.7      -103.1      3294.2      3735.0      -440.8         0.4      -195.0
+P1.y15      6254.8     -6045.1      3195.4      -103.1      3302.0       735.0      2567.0         0.4      1071.1
+P1.y16      6249.4     -6047.2      3210.6      -103.1      3309.6       735.0      2574.6         0.4      1013.5
+P1.y17      6244.2     -6049.3      3225.1      -103.1      3316.8       735.0      2581.8         0.4       958.8
+P1.y18      6239.2     -6051.4      3239.2      -103.1      3323.9       735.0      2588.9         0.4       907.0
+P1.y19      6234.4     -6053.3      3252.7      -103.1      3330.6       735.0      2595.6         0.3       857.9
+P1.y20      6229.7     -6055.2      3265.8      -103.1      3337.1       735.0      2602.1         0.3       811.4
+BF.y1  2.54659E-11 -3.0241E-11                         -3.6380E-12      9286.9     -9286.9         0.9     -8761.2
+BF.y2  -4.5475E-11 3.56977E-11                         -1.0914E-11             -1.0914E-11         0.9 -9.7134E-12
+BF.y3  7.27596E-12 -7.9581E-12                                         10518.5    -10518.5         0.8     -8831.6
+BF.y4       2157.7     -2120.1      1117.2       -60.8      1093.9     10973.4     -9879.5         0.8     -7825.5
+BF.y5       5491.3     -5265.2      2528.9      -152.1      2603.0       909.7      1693.3         0.7      1265.3
+BF.y6       7769.3     -7341.8      3319.3      -212.9      3533.9       909.7      2624.2         0.7      1849.9
+BF.y7       8915.9     -8377.4      3693.9      -243.3      3989.0       909.7      3079.3         0.7      2047.9
+BF.y8       8901.8     -8382.5      3732.1      -243.3      4008.1       909.7      3098.4         0.6      1944.0
+BF.y9       8888.3     -8387.5      3769.0      -243.3      4026.5       909.7      3116.8         0.6      1844.8
+BF.y10      8875.2     -8392.2      3804.6      -243.3      4044.3       909.7      3134.6         0.6      1750.3
+BF.y11      8862.7     -8396.8      3838.9      -243.3      4061.4       909.7      3151.7         0.5      1660.3
+BF.y12      8850.5     -8401.3      3872.0      -243.3      4077.9       909.7      3168.2         0.5      1574.5
+BF.y13      8838.8     -8405.6      3903.9      -243.3      4093.9       909.7      3184.1         0.5      1492.8
+BF.y14      8827.5     -8409.7      3934.7      -243.3      4109.2       909.7      3199.5         0.4      1415.1
+BF.y15      8816.6     -8413.7      3964.4      -243.3      4124.0       909.7      3214.3         0.4      1341.2
+BF.y16      8806.1     -8417.5      3993.0      -243.3      4138.3       909.7      3228.6         0.4      1270.9
+BF.y17      8796.0     -8421.2      4020.6      -243.3      4152.1       909.7      3242.3         0.4      1204.1
+BF.y18      8786.2     -8424.8      4047.2      -243.3      4165.3       909.7      3255.6         0.4      1140.6
+BF.y19      8776.8     -8428.2      4072.9      -243.3      4178.1       909.7      3268.4         0.3      1080.3
+BF.y20      8767.7     -8431.5      4097.6      -243.3      4190.5       909.7      3280.8         0.3      1023.0
+IR.y1  2.72848E-11 -3.0695E-11                         -3.6380E-12      4098.7     -4098.7         0.9     -3866.7
+IR.y2  -4.7294E-11 3.97904E-11                         -7.2760E-12             -7.2760E-12         0.9 -6.4756E-12
+IR.y3  9.09495E-12 -1.3415E-11                         -3.6380E-12     13112.6    -13112.6         0.8    -11009.6
+IR.y4       1090.4     -1078.7       668.1 -4.94395E-4       679.7     13415.9    -12736.1         0.8    -10088.2
+IR.y5       2754.9     -2684.5      1587.8 -1.57664E-3      1658.2       606.5      1051.7         0.7       785.9
+IR.y6       3880.9     -3748.0      2154.2 -2.68448E-3      2287.1       606.5      1680.6         0.7      1184.8
+IR.y7       4446.1     -4278.8      2431.1 -3.61365E-3      2598.4       606.5      1992.0         0.7      1324.8
+IR.y8       4441.8     -4280.6      2443.3 -4.15964E-3      2604.5       606.5      1998.0         0.6      1253.6
+IR.y9       4437.7     -4282.4      2455.0 -4.70594E-3      2610.4       606.5      2003.9         0.6      1186.1
+IR.y10      4433.8     -4284.0      2466.3 -5.25257E-3      2616.0       606.5      2009.5         0.6      1122.1
+IR.y11      4430.0     -4285.7      2477.2 -5.79951E-3      2621.4       606.5      2015.0         0.5      1061.5
+IR.y12      4426.3     -4287.2      2487.6 -6.34677E-3      2626.7       606.5      2020.2         0.5      1004.0
+IR.y13      4422.8     -4288.8      2497.7 -6.89435E-3      2631.7      5813.2     -3181.5         0.5     -1491.6
+IR.y14      4419.3     -4290.2      2507.5 -7.44224E-3      2636.6      5813.2     -3176.6         0.4     -1405.0
+IR.y15      4416.1     -4291.6      2516.8 -7.99046E-3      2641.3       606.5      2034.8         0.4       849.1
+IR.y16      4412.9     -4293.0      2525.9 -8.53899E-3      2645.8       606.5      2039.3         0.4       802.8
+IR.y17      4409.8     -4294.3      2534.6 -9.08784E-3      2650.2       606.5      2043.7         0.4       758.9
+IR.y18      4406.9     -4295.5      2543.0 -9.63701E-3      2654.3       606.5      2047.9         0.4       717.5
+IR.y19      4404.1     -4296.8      2551.1 -1.01865E-2      2658.4       606.5      2051.9         0.3       678.2
+IR.y20      4401.3     -4297.9      2558.9 -1.07363E-2      2662.3       606.5      2055.8         0.3       641.0
+CN.y1  -1.0914E-11 8.18545E-12                         -1.8190E-12     16072.0    -16072.0         0.9    -15162.3
+CN.y2  -3.4561E-11 3.18323E-11                         -3.6380E-12             -3.6380E-12         0.9 -3.2378E-12
+CN.y3              -4.5475E-12                         -3.6380E-12     17042.2    -17042.2         0.8    -14309.0
+CN.y4       1655.6     -1631.0       972.0       -11.2       985.4     17475.2    -16489.8         0.8    -13061.5
+CN.y5       4199.8     -4051.7      2256.6       -27.9      2376.8     17908.2    -15531.4         0.7    -11605.9
+CN.y6       7697.2     -7234.6      3670.1       -50.3      4082.4     18341.1    -14258.8         0.7    -10051.9
+CN.y7      11302.0    -10372.0      4777.4       -72.6      5634.8     18774.1    -13139.3         0.7     -8738.4
+CN.y8      15001.8    -13469.1      5614.4       -95.0      7052.2      2164.9      4887.3         0.6      3066.3
+CN.y9      16859.5    -15014.4      6010.8      -106.1      7749.8      2164.9      5584.9         0.6      3305.7
+CN.y10     17766.5    -15796.3      6271.1      -111.7      8129.6      2164.9      5964.7         0.6      3330.7
+CN.y11     17716.3    -15817.6      6414.1      -111.7      8201.1      2164.9      6036.2         0.5      3179.8
+CN.y12     17667.9    -15838.1      6551.9      -111.7      8270.0      2164.9      6105.1         0.5      3034.0
+CN.y13     17621.3    -15857.9      6684.7      -111.7      8336.4      8164.9       171.5         0.5        80.4
+CN.y14     17576.4    -15877.0      6812.6      -111.7      8400.4      8164.9       235.5         0.4       104.1
+CN.y15     17533.1    -15895.3      6936.0      -111.7      8462.0      8164.9       297.1         0.4       124.0
+CN.y16     17491.4    -15913.1      7054.8      -111.7      8521.4      8164.9       356.5         0.4       140.4
+CN.y17     17451.2    -15930.1      7169.3      -111.7      8578.7      8164.9       413.8         0.4       153.7
+CN.y18     17412.5    -15946.6      7279.7      -111.7      8633.9      2164.9      6469.0         0.4      2266.4
+CN.y19     17375.1    -15962.4      7386.1      -111.7      8687.1      2164.9      6522.2         0.3      2155.7
+CN.y20     17339.2    -15977.7      7488.6      -111.7      8738.3      2164.9      6573.4         0.3      2049.6
+
+
+----    772 PARAMETER trace  dichotomie du taux de rentabilite de P1 : quinze premieres iterations (taux en %, VAN en millions FCFA)
+
+             bas        haut      milieu         VAN
+
+it1      -90.000     200.000      55.000   -8670.661
+it2      -90.000      55.000     -17.500  518468.452
+it3      -17.500      55.000      18.750  -13160.982
+it4      -17.500      18.750       0.625    1387.565
+it5        0.625      18.750       9.688  -11537.361
+it6        0.625       9.688       5.156   -7726.368
+it7        0.625       5.156       2.891   -4120.069
+it8        0.625       2.891       1.758   -1654.796
+it9        0.625       1.758       1.191    -213.397
+it10       0.625       1.191       0.908     566.087
+it11       0.908       1.191       1.050     171.232
+it12       1.050       1.191       1.121     -22.344
+it13       1.050       1.121       1.085      74.126
+it14       1.085       1.121       1.103      25.812
+it15       1.103       1.121       1.112       1.714
+
+
+
+USER: GAMS Demo, for EULA and demo limitations see   G261118+0003Cc-GEN
+      https://www.gams.com/latest/docs/UG%5FLicense.html         DC0000
+
+
+**** FILE SUMMARY
+
+Input      D:\GAMS\Projets\EP_didacticiel\ep_didactique.gms
+Output     D:\GAMS\Projets\EP_didacticiel\ep_didactique.lst

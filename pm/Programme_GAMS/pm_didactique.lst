@@ -1,0 +1,2128 @@
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 21:10:46 Page 1
+PROMAT-IRRIG, version didactique : construire pas a pas un modele de programmation mathematique agricole
+C o m p i l a t i o n
+
+
+   2   
+      PROGRAMME DIDACTIQUE - Auteur : Kossi Nevame AGBENU
+      C est le modele de l article, sans aucun changement dans ses equations ni dans ses
+      donnees. On y a ajoute cinq etapes pedagogiques, reperees par des lettres :
+        A. les marges par hectare, puis un modele lineaire NAIF, sans calibrage
+        B. la verification, culture par culture, que le modele calibre reproduit l annee
+           de reference (condition du premier ordre ecrite a la main)
+        C. un exercice : le prix du mais monte de 5 %
+        D. les prix implicites (valeurs duales) de la terre amenagee et de l eau
+        E. le tableau des flux annee par annee et la dichotomie du taux de rentabilite
+      Lire le didacticiel en parallele : chaque etape y est expliquee, chiffres a l appui.
+       
+      Modele regional de programmation mathematique du secteur agricole togolais,
+      couple a une analyse couts-avantages, pour l evaluation ex ante des actions
+      d irrigation du Programme de Modernisation de l Agriculture au Togo
+      (ProMAT 2025-2034).
+       
+      Etapes du programme
+        1. Donnees : 5 regions, 5 cultures, 4 systemes, 2 saisons, 3 etats climatiques
+        2. Calibrage par programmation mathematique positive (Howitt, 1995) : PL
+        3. Modele de simulation (PNL) : surplus economique espere, demande de legumes
+           a prix endogene, terres, eau, amenagements
+        4. Scenarios : REF, P1 (phase 1 Banque mondiale), CN (cible nationale 2030),
+           BF et IR (budget de P1 tout en bas-fonds / tout en irrigation), OPT
+        5. Sensibilite (18 chocs) et simulations de Monte-Carlo (500 tirages)
+        6. Analyse couts-avantages sur 20 ans : VAN, TRE, ratio avantages-couts
+       
+      Unites : superficies en 1000 ha ; productions en 1000 t ; prix en FCFA/kg ;
+      charges en 1000 FCFA/ha ; valeurs en millions de FCFA ; eau en 1000 m3/ha.
+       
+      Version 2 (31 decembre 2026) : toutes les donnees ont ete reverifiees dans leurs
+      sources. Chaque valeur porte son statut : [V] lue dans la source primaire,
+      [S] source secondaire ou compilateur officiel, [D] derivee par calcul de donnees
+      verifiees, [H] hypothese des auteurs testee en sensibilite. Le registre complet
+      (valeur, source, page, calcul) figure dans l annexe C de l article.
+  39   
+  42  option limRow = 0, limCol = 0, solPrint = off, decimals = 3;
+  43  option nlp = conopt, lp = cplex;
+  44   
+  45  * ----------------------------------------------------------------------------
+  46  * 1. ENSEMBLES
+  47  * ----------------------------------------------------------------------------
+  48  Sets
+  49     r     'regions economiques'
+  50           / MAR 'Maritime', PLA 'Plateaux', CEN 'Centrale', KAR 'Kara', SAV 'Savanes' /
+  51     c     'cultures'
+  52           / riz 'riz paddy', mais, sorgho, soja, legumes 'maraichage (tomate, oignon, piment)' /
+  53     g(c)  'produits a prix exogene'            / riz, mais, sorgho, soja /
+  54     t     'systemes de production'
+  55           / plu 'pluvial strict', bft 'bas-fond traditionnel',
+  56             bfa 'bas-fond amenage', irr 'irrigation a maitrise totale' /
+  57     i(t)  'systemes amenages par le programme' / bfa, irr /
+  58     s     'saisons'                            / hiv 'saison des pluies', cs 'contre-saison' /
+  59     k     'etats climatiques'                  / sec 'annee seche', nor 'annee normale', hum 'annee humide' /
+  60     a(c,t,s) 'activites possibles'
+  61           / (riz,mais,sorgho,soja).plu.hiv
+  62             riz.bft.hiv
+  63             riz.bfa.hiv, (legumes,mais).bfa.cs
+  64             (riz,mais,soja).irr.hiv, (riz,mais,legumes).irr.cs /
+  65     pmp(c) 'cultures pluviales calibrees par PMP' / mais, sorgho, soja /
+  66     sc    'scenarios'
+  67           / REF 'sans programme'
+  68             P1  'phase 1 : 1 200 ha irrigues + 6 000 ha de bas-fonds'
+  69             CN  'cible nationale : 6 000 ha irrigues + 6 500 ha de bas-fonds'
+  70             BF  'budget de P1 entierement en bas-fonds'
+  71             IR  'budget de P1 entierement en irrigation'
+  72             OPT 'budget de P1, repartition optimisee par le modele' /
+  73     sx(sc) 'scenarios avec programme'           / P1, CN, BF, IR, OPT /
+  74     y     'annees de l analyse couts-avantages' / y1*y20 /
+  75     dr    'taux d actualisation'                / t06 '6 %', t10 '10 %', t12 '12 %' /
+  76     u     'jeux de parametres'                  / base, s1*s18, n1*n500 /
+  77     us(u) 'analyses de sensibilite'             / s1*s18 /
+  78     un(u) 'tirages de Monte-Carlo'              / n1*n500 /
+  79     it    'iterations de la dichotomie du TRE'  / it1*it60 /
+  80     scu(u,sc) 'scenarios resolus pour chaque jeu de parametres' ;
+  81   
+  82  Alias (y,yy), (r,rr);
+  83   
+  84  Set ulab(us) 'libelle des chocs de sensibilite'
+  85     / s1  'cout d investissement + 30 %'
+  86       s2  'cout d investissement + 57 % (derive observee en basse vallee du Mono)'
+  87       s3  'cout d investissement - 30 %'
+  88       s4  'rendements des systemes amenages - 20 %'
+  89       s5  'rendements des systemes amenages + 20 %'
+  90       s6  'prix des legumes - 30 %'
+  91       s7  'prix du riz - 20 %'
+  92       s8  'taux de mise en valeur de 60 % au lieu de 80 %'
+  93       s9  'retard supplementaire de 2 ans des travaux'
+  94       s10 'travail valorise au salaire de marche'
+  95       s11 'secheresses deux fois plus frequentes'
+  96       s12 'demande de legumes moins elastique (-0,4)'
+  97       s13 'demande de legumes plus elastique (-1,5)'
+  98       s14 'bas-fonds deja cultives a 100 %'
+  99       s15 'marche des legumes de 190 000 t (substitution aux importations d oignon)'
+ 100       s16 'charges des legumes + 30 %'
+ 101       s17 'entretien annuel double'
+ 102       s18 'riz de bas-fond amenage a 3,0 t/ha (niveau observe par le PADAT)' / ;
+ 103   
+ 104  scu('base',sc) = yes;
+ 105  scu(us,sc)$(sameas(sc,'REF') or sameas(sc,'P1') or sameas(sc,'BF') or sameas(sc,'IR')) = yes;
+ 106  scu(un,sc)$(sameas(sc,'REF') or sameas(sc,'P1') or sameas(sc,'BF')) = yes;
+ 107   
+ 108  * ----------------------------------------------------------------------------
+ 109  * 2. DONNEES
+ 110  * ----------------------------------------------------------------------------
+ 111  Parameter anat(c) 'superficies nationales pluviales (1000 ha) [V] UEMOA-SIAR, moyenne des recoltes 2024 et 2025'
+ 112     / riz 70.77, mais 832.92, sorgho 350.12, soja 272.53 / ;
+ 113  * riz : 110,57 milliers d ha au total, repartis selon la SNDR (pluvial 64 %, bas-fonds 34 %) [D]
+ 114  Scalar abft 'riz de bas-fond non amenage, national (1000 ha) [D] 110,57 x 34 % - 2,578' / 35.02 / ;
+ 115   
+ 116  Table shr(r,c) 'parts regionales [D] production par region 2020-2022 (APHLIS) ; soja [H]'
+ 117            riz     mais    sorgho   soja
+ 118     MAR    0.105   0.155   0.011    0.01
+ 119     PLA    0.191   0.499   0.267    0.27
+ 120     CEN    0.185   0.164   0.195    0.37
+ 121     KAR    0.117   0.073   0.221    0.05
+ 122     SAV    0.403   0.110   0.306    0.30 ;
+ 123  shr(r,g) = shr(r,g)/sum(rr, shr(rr,g));
+ 124   
+ 125  Parameter yobs(c,t,s) 'rendements (t/ha) : moyenne observee (plu, bft) ou annee normale (bfa, irr)'
+ 126     / riz.plu.hiv 0.88                         // [V] SNDR, tableau 3 (2016-2017)
+ 127       mais.plu.hiv 1.237, sorgho.plu.hiv 0.937, soja.plu.hiv 1.140   // [D] SIAR 2024-2025
+ 128       riz.bft.hiv 2.69                         // [V] SNDR, tableau 3 (2017)
+ 129       riz.bfa.hiv 3.69                         // [D] 2,69 + 1,0 t/ha (gain observe par le PADAT)
+ 130       riz.irr.hiv 4.50, riz.irr.cs 4.50        // [V] JICA 2021 (Kovie) ; SNDR : 9,16 t/ha sur deux cycles
+ 131       mais.irr.hiv 2.60, mais.irr.cs 2.60      // [S] cible du cadre de resultats du programme
+ 132       soja.irr.hiv 1.50                        // [S] idem
+ 133       mais.bfa.cs 1.80                         // [H]
+ 134       legumes.bfa.cs 8.00, legumes.irr.cs 10.00 / ;   // [H] bornes : oignon 20, tomate 8 a 11, agregat FAO 5,1
+ 135   
+ 136  Table fk(t,s,k) 'coefficient de rendement selon l etat climatique : pluvial [D] FAOSTAT 1990-2015, autres [H]'
+ 137                sec    nor    hum
+ 138     plu.hiv    0.86   1.00   1.15
+ 139     bft.hiv    0.86   1.00   1.00
+ 140     bfa.hiv    0.93   1.00   1.00
+ 141     bfa.cs     0.86   1.00   1.00
+ 142     irr.hiv    0.97   1.00   1.00
+ 143     irr.cs     0.97   1.00   1.00 ;
+ 144   
+ 145  Parameter prB(k) 'probabilite de reference des etats climatiques [D]' / sec 0.25, nor 0.50, hum 0.25 / ;
+ 146   
+ 147  Parameter p0(c) 'prix bord-champ de reference (FCFA/kg) : [S] ANSAT 2022, prix planchers du soja ; legumes [D]'
+ 148     / riz 160, mais 180, sorgho 220, soja 223, legumes 237 / ;
+ 149   
+ 150  Table pidx(r,g) 'indice regional des prix [D] prix de detail MAEP 2022-2024 (FAO-FPMA) ; soja : pas de releve'
+ 151            riz     mais    sorgho   soja
+ 152     MAR    1.044   1.045   1.095    1.000
+ 153     PLA    0.977   0.928   0.959    1.000
+ 154     CEN    1.000   1.022   1.000    1.000
+ 155     KAR    0.979   1.032   1.021    1.000
+ 156     SAV    1.000   0.973   0.925    1.000 ;
+ 157  * moyenne nationale ponderee par la production = 1
+ 158  pidx(r,g) = pidx(r,g)/sum(rr, shr(rr,g)*pidx(rr,g));
+ 159   
+ 160  Parameter cst(c,t) 'charges hors main-d oeuvre (1000 FCFA/ha et par cycle)'
+ 161     / riz.irr 335.5                              // [V] JICA 2021, tableau 6a (Kovie)
+ 162       riz.bft 148.4, riz.bfa 203.6               // [D] 55,2 FCFA/kg (JICA 2021, Sadori) x rendement
+ 163       riz.plu 79.1                               // [D] JICA 2021 (Tagnamboul) ramene a 0,88 t/ha
+ 164       mais.plu 55.0, mais.bfa 120.0, mais.irr 150.0, sorgho.plu 20.0     // [H]
+ 165       soja.plu 35.0, soja.irr 60.0, legumes.bfa 350.0, legumes.irr 400.0 / ;   // [H]
+ 166   
+ 167  Parameter lab(c,t) 'travail (jours par ha et par cycle)'
+ 168     / riz.plu 87                                 // [D] JICA 2021 : 152 950 FCFA / 1 750 FCFA par jour
+ 169       riz.bft 110                                // [H]
+ 170       riz.bfa 153                                // [V] PAD1870, type 1
+ 171       riz.irr 192                                // [V] enquete de Kovie (Botsoe, 2001)
+ 172       mais.plu 88, mais.bfa 95, mais.irr 100, sorgho.plu 88             // [H]
+ 173       soja.plu 80, soja.irr 90, legumes.bfa 280, legumes.irr 300 / ;    // [H]
+ 174   
+ 175  Parameter wreq(c) 'besoin en eau de contre-saison (1000 m3/ha) [H]' / riz 12.0, mais 6.0, legumes 5.5 / ;
+ 176   
+ 177  Table theta(i,s) 'part de la superficie amenagee cultivable par saison [H]'
+ 178            hiv    cs
+ 179     bfa    1.00   0.30
+ 180     irr    1.00   1.00 ;
+ 181   
+ 182  Parameter rzx(s) 'part des perimetres existants en riz [V] double campagne sur 395 ha des 585,5 ha du PBVM' / hiv 1.00, cs 0.67 / ;
+ 183   
+ 184  Table E0(r,i) 'amenagements existants (1000 ha) [V] JICA et CARD 2024, tableaux 6 et 7 et p. 16'
+ 185            bfa     irr
+ 186     MAR    0.122   1.5555
+ 187     PLA    0.453   0.060
+ 188     CEN    0.461   0
+ 189     KAR    0.397   0
+ 190     SAV    1.145   0.050 ;
+ 191   
+ 192  Table Asc(sc,r,i) 'amenagements nouveaux par scenario (1000 ha) : totaux [V], repartition regionale [H]'
+ 193                bfa     irr
+ 194     P1.PLA     1.500   0.800
+ 195     P1.KAR     2.000   0.200
+ 196     P1.SAV     2.500   0.200
+ 197     CN.MAR     0.500   0.400
+ 198     CN.PLA     1.500   1.200
+ 199     CN.CEN     1.500   0.200
+ 200     CN.KAR     1.500   1.200
+ 201     CN.SAV     1.500   3.000 ;
+ 202   
+ 203  Parameter
+ 204     inv(i)   'cout d investissement total (millions FCFA/ha)'        / bfa 2.142, irr 14.560 /   // [D] prix de decaissement du programme [V] x 655,957
+ 205     std(i)   'dont etudes, payees la premiere annee'                  / bfa 0.656, irr 1.968 /
+ 206     omr(i)   'entretien annuel en part de l investissement'           / bfa 0.03,  irr 0.02 /
+ 207     rpl(i)   'renouvellement des equipements a 10 ans (millions FCFA/ha)' / bfa 0, irr 5.0 /
+ 208     rate(dr) 'taux d actualisation'                                   / t06 0.06, t10 0.10, t12 0.12 /
+ 209     capA(r,i) 'plafond regional des amenagements du scenario OPT (1000 ha)' ;
+ 210   
+ 211  Scalars
+ 212     wage   'salaire agricole journalier (1000 FCFA/jour) [D] salaire agricole moyen 45 683 FCFA par mois / 26 jours' / 1.75 /
+ 213     wsf0   'facteur de conversion du salaire (prix de reference)'  / 0.75 /
+ 214     utl0   'taux de mise en valeur des superficies equipees'       / 0.80 /
+ 215     duty   'dotation en eau de contre-saison (1000 m3/ha equipe)'  / 9.0 /
+ 216     p0v    'prix bord-champ des legumes (FCFA/kg) [D] 632 x 37,5 %' / 237 /
+ 217     Q0v    'offre nationale de legumes de reference (1000 t) [S] FAOSTAT' / 150 /
+ 218     ela0   'elasticite-prix de la demande de legumes (valeur absolue) [D] Lanie 2019' / 0.7 /
+ 219     dspb0  'part des bas-fonds amenages deja cultivee en riz traditionnel' / 0.5 /
+ 220     milr   'rendement a l usinage du paddy'                        / 0.62 / ;
+ 221   
+ 222  capA('PLA','bfa') = 8;  capA('KAR','bfa') = 8;  capA('SAV','bfa') = 8;
+ 223  capA('PLA','irr') = 1.5; capA('KAR','irr') = 1.5; capA('SAV','irr') = 1.5;
+ 224   
+ 225  * Scenarios a budget egal a celui de P1 (memes regions, memes proportions)
+ 226  Scalar budP1 'budget d investissement de P1 (millions FCFA)' ;
+ 227  budP1 = sum((r,i), 1000*inv(i)*Asc('P1',r,i));
+ 228  Asc('BF',r,'bfa') = Asc('P1',r,'bfa')/sum(rr, Asc('P1',rr,'bfa')) * budP1/(1000*inv('bfa'));
+ 229  Asc('IR',r,'irr') = Asc('P1',r,'irr')/sum(rr, Asc('P1',rr,'irr')) * budP1/(1000*inv('irr'));
+ 230   
+ 231  * Superficies de reference et rendements d annee normale
+ 232  Parameters
+ 233     X0(r,c)     'superficies pluviales de reference (1000 ha)'
+ 234     Lplu(r)     'terres pluviales (1000 ha)'
+ 235     Lbft(r)     'bas-fonds traditionnels en riz (1000 ha)'
+ 236     Efk(t,s)    'esperance du coefficient climatique'
+ 237     ynor(c,t,s) 'rendement d annee normale (t/ha)' ;
+ 238   
+ 239  X0(r,g)     = shr(r,g)*anat(g);
+ 240  Lplu(r)     = sum(g, X0(r,g));
+ 241  Lbft(r)     = shr(r,'riz')*abft;
+ 242  Efk(t,s)    = sum(k, prB(k)*fk(t,s,k));
+ 243  ynor(c,t,s)$a(c,t,s) = yobs(c,t,s);
+ 244  ynor(c,'plu',s)$a(c,'plu',s) = yobs(c,'plu',s)/Efk('plu',s);
+ 245  ynor(c,'bft',s)$a(c,'bft',s) = yobs(c,'bft',s)/Efk('bft',s);
+ 246   
+ 247  * ----------------------------------------------------------------------------
+ 248  * 3. JEUX DE PARAMETRES : REFERENCE, SENSIBILITE, MONTE-CARLO
+ 249  * ----------------------------------------------------------------------------
+ 250  Parameters
+ 251     mInv(u)  'multiplicateur du cout d investissement'
+ 252     mYld(u)  'multiplicateur des rendements des systemes amenages'
+ 253     mPv(u)   'multiplicateur du prix des legumes'
+ 254     mPr(u)   'multiplicateur du prix du riz'
+ 255     utlU(u)  'taux de mise en valeur'
+ 256     dlyU(u)  'retard des travaux (annees)'
+ 257     wsfU(u)  'facteur de conversion du salaire'
+ 258     elaU(u)  'elasticite de la demande de legumes'
+ 259     dspU(u)  'part des bas-fonds deja cultivee'
+ 260     prU(u,k) 'probabilites des etats climatiques'
+ 261     Q0vU(u)  'offre nationale de legumes de reference (1000 t)'
+ 262     mCv(u)   'multiplicateur des charges des legumes'
+ 263     mOm(u)   'multiplicateur de l entretien annuel'
+ 264     mYbf(u)  'multiplicateur du rendement du riz de bas-fond amenage' ;
+ 265   
+ 266  mInv(u) = 1; mYld(u) = 1; mPv(u) = 1; mPr(u) = 1; utlU(u) = utl0;
+ 267  * le rapport de suivi d octobre 2026 indique 0 ha realise : un an de retard dans la reference
+ 268  dlyU(u) = 1; Q0vU(u) = Q0v; mCv(u) = 1; mOm(u) = 1; mYbf(u) = 1;
+ 269  wsfU(u) = wsf0; elaU(u) = ela0; dspU(u) = dspb0; prU(u,k) = prB(k);
+ 270   
+ 271  mInv('s1') = 1.30;   mInv('s2') = 1.57;   mInv('s3') = 0.70;
+ 272  mYld('s4') = 0.80;   mYld('s5') = 1.20;   mPv('s6') = 0.70;   mPr('s7') = 0.80;
+ 273  utlU('s8') = 0.60;   dlyU('s9') = 3;      wsfU('s10') = 1.00;
+ 274  prU('s11','sec') = 0.50; prU('s11','nor') = 0.35; prU('s11','hum') = 0.15;
+ 275  elaU('s12') = 0.40;  elaU('s13') = 1.50;  dspU('s14') = 1.00;
+ 276  Q0vU('s15') = 190;   mCv('s16') = 1.30;   mOm('s17') = 2;   mYbf('s18') = 3.0/3.69;
+ 277   
+ 278  * loi triangulaire (minimum, mode, maximum) par inversion de la fonction de repartition
+ 279  $macro tri(a1,m1,b1,w) ((a1 + sqrt(w*(b1-a1)*(m1-a1)))$(w < (m1-a1)/(b1-a1)) + (b1 - sqrt((1-w)*(b1-a1)*(b1-m1)))$(w >= (m1-a1)/(b1-a1)))
+ 280  Set v 'parametres aleatoires' / cout, rend, plegumes, priz, valeur / ;
+ 281  Parameter rnd(u,v) 'tirages uniformes sur (0,1)' ;
+ 282  execSeed = 20261231;
+ 283  rnd(un,v) = uniform(0,1);
+ 284  mInv(un) = ((0.90 + sqrt(rnd(un,'cout')*(1.60-0.90)*(1.00-0.90)))$(rnd(un,'cout') < (1.00-0.90)/(1.60-0.90)) + (1.60 - sqrt((1-rnd(un,'cout'))*(1.60-0.90)*(1.60-1.00)))$(rnd(un,'cout') >= (1.00-0.90)/(1.60-0.90)));
+ 285  mYld(un) = ((0.70 + sqrt(rnd(un,'rend')*(1.20-0.70)*(1.00-0.70)))$(rnd(un,'rend') < (1.00-0.70)/(1.20-0.70)) + (1.20 - sqrt((1-rnd(un,'rend'))*(1.20-0.70)*(1.20-1.00)))$(rnd(un,'rend') >= (1.00-0.70)/(1.20-0.70)));
+ 286  mPv(un)  = ((0.60 + sqrt(rnd(un,'plegumes')*(1.30-0.60)*(1.00-0.60)))$(rnd(un,'plegumes') < (1.00-0.60)/(1.30-0.60)) + (1.30 - sqrt((1-rnd(un,'plegumes'))*(1.30-0.60)*(1.30-1.00)))$(rnd(un,'plegumes') >= (1.00-0.60)/(1.30-0.60)));
+ 287  mPr(un)  = ((0.80 + sqrt(rnd(un,'priz')*(1.20-0.80)*(1.00-0.80)))$(rnd(un,'priz') < (1.00-0.80)/(1.20-0.80)) + (1.20 - sqrt((1-rnd(un,'priz'))*(1.20-0.80)*(1.20-1.00)))$(rnd(un,'priz') >= (1.00-0.80)/(1.20-0.80)));
+ 288  utlU(un) = ((0.50 + sqrt(rnd(un,'valeur')*(0.95-0.50)*(0.80-0.50)))$(rnd(un,'valeur') < (0.80-0.50)/(0.95-0.50)) + (0.95 - sqrt((1-rnd(un,'valeur'))*(0.95-0.50)*(0.95-0.80)))$(rnd(un,'valeur') >= (0.80-0.50)/(0.95-0.50)));
+ 289  dlyU(un) = uniformInt(1, 4);
+ 290   
+ 291  * ----------------------------------------------------------------------------
+ 292  * 4. MODELE
+ 293  * ----------------------------------------------------------------------------
+ 294  Parameters
+ 295     pr(k)        'probabilites courantes'
+ 296     yk(c,t,s,k)  'rendement par etat climatique (t/ha)'
+ 297     ybar(c,t,s)  'rendement espere (t/ha)'
+ 298     pg(r,g)      'prix regional (FCFA/kg)'
+ 299     dsp(i)       'terres deplacees par ha amenage'
+ 300     dspr(r)      'riz traditionnel deplace par ha de bas-fond amenage, plafonne par la superficie existante'
+ 301     lam(r,c)     'valeurs duales des contraintes de calibrage (1000 FCFA/ha)'
+ 302     annc(i)      'cout annuel d entretien et de renouvellement (millions FCFA par 1000 ha)'
+ 303     cc(c,t)      'charges hors main-d oeuvre courantes (1000 FCFA/ha)' ;
+ 304  Scalar qext0 'offre de legumes hors modele en reference (1000 t)' ;
+ 305  Scalars
+ 306     utl 'taux de mise en valeur courant', wsh 'salaire de reference courant (1000 FCFA/jour)'
+ 307     alpha 'ordonnee a l origine de la demande inverse de legumes'
+ 308     beta  'pente de la demande inverse de legumes'
+ 309     qext  'offre de legumes hors modele (1000 t)' / 0 /
+ 310     budget 'budget d investissement (millions FCFA)' / 1e9 / ;
+ 311   
+ 312  lam(r,c) = 0;
+ 313  dsp('irr') = 1;
+ 314  * annuite du renouvellement : valeur actuelle a 10 ans repartie sur 20 ans a 6 %
+ 315  annc(i) = 1000*( omr(i)*inv(i) + rpl(i)/power(1.06,10) * 0.06/(1 - power(1.06,-20)) );
+ 316   
+ 317  Positive Variables
+ 318     X(r,c,t,s) 'superficie cultivee (1000 ha)'
+ 319     AV(r,i)    'superficie nouvellement amenagee (1000 ha)' ;
+ 320  Variables
+ 321     QV(k)      'offre nationale de legumes par etat climatique (1000 t)'
+ 322     Z          'surplus economique espere (millions FCFA)'
+ 323     ZL         'marge esperee du modele de calibrage (millions FCFA)' ;
+ 324   
+ 325  Equations
+ 326     eLandPlu(r)     'terres pluviales'
+ 327     eLandBft(r)     'bas-fonds traditionnels'
+ 328     eLandAm(r,i,s)  'superficies amenagees par saison'
+ 329     eWater(r)       'eau de contre-saison des perimetres irrigues'
+ 330     eRizEx(r,s)     'les perimetres existants restent rizicoles'
+ 331     eCal(r,c)       'contraintes de calibrage PMP'
+ 332     eProdV(k)       'offre de legumes'
+ 333     eBudget         'budget d investissement'
+ 334     eObjL           'objectif lineaire (calibrage)'
+ 335     eObj            'surplus economique espere' ;
+ 336   
+ 337  eLandPlu(r)..    sum(g, X(r,g,'plu','hiv')) =l= Lplu(r) - dsp('irr')*AV(r,'irr');
+ 338   
+ 339  eLandBft(r)..    X(r,'riz','bft','hiv') =l= Lbft(r) - dspr(r)*AV(r,'bfa');
+ 340   
+ 341  eLandAm(r,i,s).. sum(c$a(c,i,s), X(r,c,i,s)) =l= theta(i,s)*utl*(E0(r,i) + AV(r,i));
+ 342   
+ 343  eWater(r)..      sum(c$a(c,'irr','cs'), wreq(c)*X(r,c,'irr','cs')) =l= duty*utl*(E0(r,'irr') + AV(r,'irr'));
+ 344   
+ 345  eRizEx(r,s)$E0(r,'irr')..  X(r,'riz','irr',s) =g= rzx(s)*utl*E0(r,'irr');
+ 346   
+ 347  eCal(r,pmp)..    X(r,pmp,'plu','hiv') =l= 1.0001*X0(r,pmp);
+ 348   
+ 349  eProdV(k)..      QV(k) =e= qext + sum((r,t,s)$a('legumes',t,s), yk('legumes',t,s,k)*X(r,'legumes',t,s));
+ 350   
+ 351  eBudget..        sum((r,i), 1000*inv(i)*AV(r,i)) =l= budget;
+ 352   
+ 353  eObjL..  ZL =e= sum((r,g,t,s)$a(g,t,s), pg(r,g)*ybar(g,t,s)*X(r,g,t,s))
+ 354                + sum((r,t,s)$a('legumes',t,s), p0v*ybar('legumes',t,s)*X(r,'legumes',t,s))
+ 355                - sum((r,c,t,s)$a(c,t,s), (cc(c,t) + wsh*lab(c,t))*X(r,c,t,s));
+ 356   
+ 357  eObj..   Z  =e= sum((r,g,t,s)$a(g,t,s), pg(r,g)*ybar(g,t,s)*X(r,g,t,s))
+ 358                + sum(k, pr(k)*(alpha*QV(k) - 0.5*beta*sqr(QV(k))))
+ 359                - sum((r,c,t,s)$a(c,t,s), (cc(c,t) + wsh*lab(c,t))*X(r,c,t,s))
+ 360                - sum((r,pmp), lam(r,pmp)*(sqr(X(r,pmp,'plu','hiv'))/X0(r,pmp) - X(r,pmp,'plu','hiv')))
+ 361                - sum((r,i), annc(i)*AV(r,i));
+ 362   
+ 363  Model calib  'calibrage PMP (PL)'   / eLandPlu, eLandBft, eLandAm, eWater, eRizEx, eCal, eObjL / ;
+ 364  Model promat 'modele de simulation' / eLandPlu, eLandBft, eLandAm, eWater, eRizEx, eProdV, eBudget, eObj / ;
+ 365   
+ 366  X.fx(r,c,t,s)$(not a(c,t,s)) = 0;
+ 367  * le riz pluvial strict, dont la marge est negative aux prix economiques, garde sa superficie observee
+ 368  X.fx(r,'riz','plu','hiv') = X0(r,'riz');
+ 369   
+ 370  * ----------------------------------------------------------------------------
+ 371  * 5. CALIBRAGE PAR PROGRAMMATION MATHEMATIQUE POSITIVE
+ 372  * ----------------------------------------------------------------------------
+ 373  pr(k) = prB(k);  utl = utl0;  wsh = wage*wsf0;  dsp('bfa') = dspb0;  dspr(r) = dspb0;  cc(c,t) = cst(c,t);
+ 374  yk(c,t,s,k)$a(c,t,s) = ynor(c,t,s)*fk(t,s,k);
+ 375  ybar(c,t,s) = sum(k, pr(k)*yk(c,t,s,k));
+ 376  pg(r,g) = p0(g)*pidx(r,g);
+ 377  AV.fx(r,i) = 0;
+ 378   
+ 379  * ============================================================================
+ 380  * ETAPE A (didactique) : MARGES PAR HECTARE ET MODELE LINEAIRE NAIF
+ 381  * ============================================================================
+ 382  * La marge d un hectare = prix x rendement espere - charges - travail au salaire de
+ 383  * reference. Unites : FCFA/kg x t/ha = 1000 FCFA/ha.
+ 384  Set dm 'decomposition de la marge' / rendement, prix, produit, charges, travail, marge / ;
+ 385  Parameters
+ 386     mrg(r,c,t,s)   'marge economique esperee par hectare et par region (1000 FCFA/ha)'
+ 387     mrgN(c,t,s,dm) 'marge par hectare au prix national (rendement en t/ha, prix en FCFA/kg, le reste en 1000 FCFA/ha)' ;
+ 388  mrg(r,g,t,s)$a(g,t,s) = pg(r,g)*ybar(g,t,s) - cc(g,t) - wsh*lab(g,t);
+ 389  mrg(r,'legumes',t,s)$a('legumes',t,s) = p0v*ybar('legumes',t,s) - cc('legumes',t) - wsh*lab('legumes',t);
+ 390  mrgN(c,t,s,'rendement')$a(c,t,s) = ybar(c,t,s);
+ 391  mrgN(g,t,s,'prix')$a(g,t,s)      = p0(g);
+ 392  mrgN('legumes',t,s,'prix')$a('legumes',t,s) = p0v;
+ 393  mrgN(c,t,s,'produit')$a(c,t,s)   = mrgN(c,t,s,'prix')*mrgN(c,t,s,'rendement');
+ 394  mrgN(c,t,s,'charges')$a(c,t,s)   = cc(c,t);
+ 395  mrgN(c,t,s,'travail')$a(c,t,s)   = wsh*lab(c,t);
+ 396  mrgN(c,t,s,'marge')$a(c,t,s)     = mrgN(c,t,s,'produit') - mrgN(c,t,s,'charges') - mrgN(c,t,s,'travail');
+ 397  option mrgN:1:3:1, mrg:1:1:3;
+ 398  display "=== ETAPE A1 : MARGES PAR HECTARE ===", mrgN, mrg;
+ 399   
+ 400  * Le modele naif : memes contraintes de terre et d eau, meme objectif lineaire,
+ 401  * mais SANS les contraintes de calibrage. Il met toute la terre pluviale de chaque
+ 402  * region dans la culture a la plus forte marge : c est la sur-specialisation.
+ 403  Model naif 'modele lineaire sans calibrage' / eLandPlu, eLandBft, eLandAm, eWater, eRizEx, eObjL / ;
+ 404  option limRow = 3, limCol = 2;
+ 405  solve naif using lp maximizing ZL;
+ 406  option limRow = 0, limCol = 0;
+ 407  Set cmp 'comparaison' / observe, naif, ecart_pct / ;
+ 408  Parameters
+ 409     tabNaif(r,c,cmp) 'terres pluviales : superficies observees et superficies du modele naif (1000 ha)'
+ 410     zNaif            'marge totale du modele naif (millions FCFA)'
+ 411     zObs             'marge totale aux superficies observees (millions FCFA)' ;
+ 412  tabNaif(r,g,'observe')   = X0(r,g);
+ 413  tabNaif(r,g,'naif')      = X.l(r,g,'plu','hiv');
+ 414  tabNaif(r,g,'ecart_pct') = 100*(X.l(r,g,'plu','hiv')/X0(r,g) - 1);
+ 415  zNaif = ZL.l;
+ 416  option tabNaif:1:2:1;
+ 417  display "=== ETAPE A2 : LE MODELE NAIF SE SPECIALISE ===", tabNaif, zNaif;
+ 418   
+ 419  solve calib using lp maximizing ZL;
+ 420  zObs = ZL.l;
+ 421   
+ 422  lam(r,pmp) = eCal.m(r,pmp);
+ 423  qext = Q0v - sum((r,t,s)$a('legumes',t,s), ybar('legumes',t,s)*X.l(r,'legumes',t,s));
+ 424   
+ 425  Parameter repCal(r,*) 'calibrage : valeurs duales (1000 FCFA/ha) et valeur de la terre' ;
+ 426  repCal(r,pmp)     = lam(r,pmp);
+ 427  repCal(r,'terre') = eLandPlu.m(r);
+ 428  qext0 = qext;
+ 429  display "=== ETAPE 1 : CALIBRAGE PMP ===", X0, repCal, qext, zObs;
+ 430   
+ 431  * ============================================================================
+ 432  * ETAPE B (didactique) : LE MODELE CALIBRE REPRODUIT-IL L ANNEE DE REFERENCE ?
+ 433  * ============================================================================
+ 434  * On resout le modele de simulation sans aucun amenagement nouveau. A l optimum, pour
+ 435  * chaque culture calibree : recette marginale = cout + cout marginal PMP + rente de la terre.
+ 436  alpha = p0v*(1 + 1/ela0);  beta = p0v/(ela0*Q0v);  budget = 1e9;
+ 437  display "=== ETAPE B1 : DEMANDE INVERSE DE LEGUMES, P = alpha - beta x Q ===", alpha, beta;
+ 438  solve promat using nlp maximizing Z;
+ 439  Set fo 'termes de la condition du premier ordre' / recette, cout, coutPMP, terre, ecart / ;
+ 440  Parameters
+ 441     ctlFOC(r,c,fo)  'condition du premier ordre a l optimum (1000 FCFA/ha)'
+ 442     ctlRef(r,c,cmp) 'superficies observees et superficies du modele calibre (1000 ha)' ;
+ 443  ctlFOC(r,pmp,'recette') = sum(g$sameas(g,pmp), pg(r,g))*ybar(pmp,'plu','hiv');
+ 444  ctlFOC(r,pmp,'cout')    = cc(pmp,'plu') + wsh*lab(pmp,'plu');
+ 445  ctlFOC(r,pmp,'coutPMP') = lam(r,pmp)*(2*X.l(r,pmp,'plu','hiv')/X0(r,pmp) - 1);
+ 446  ctlFOC(r,pmp,'terre')   = eLandPlu.m(r);
+ 447  ctlFOC(r,pmp,'ecart')   = ctlFOC(r,pmp,'recette') - ctlFOC(r,pmp,'cout') - ctlFOC(r,pmp,'coutPMP') - ctlFOC(r,pmp,'terre');
+ 448  ctlRef(r,pmp,'observe')   = X0(r,pmp);
+ 449  ctlRef(r,pmp,'naif')      = X.l(r,pmp,'plu','hiv');
+ 450  ctlRef(r,pmp,'ecart_pct') = 100*(X.l(r,pmp,'plu','hiv')/X0(r,pmp) - 1);
+ 451  option ctlFOC:3:2:1, ctlRef:3:2:1;
+ 452  display "=== ETAPE B2 : CONDITION DU PREMIER ORDRE (colonne naif = modele calibre) ===", ctlFOC, ctlRef;
+ 453   
+ 454  * ============================================================================
+ 455  * ETAPE C (didactique) : EXERCICE - LE PRIX DU MAIS MONTE DE 5 %
+ 456  * ============================================================================
+ 457  * Plus de bascule totale : le mais gagne sur le sorgho et le soja. Mais la reaction reste tres forte (limite de la methode).
+ 458  Set ex 'exercice' / avant, apres, var_pct / ;
+ 459  Parameter tabEx(r,c,ex) 'superficies pluviales avant et apres la hausse de 5 % du prix du mais (1000 ha)' ;
+ 460  Parameter tabExN(c,ex)  'idem, total national (1000 ha)' ;
+ 461  tabEx(r,pmp,'avant') = X.l(r,pmp,'plu','hiv');
+ 462  pg(r,'mais') = 1.05*pg(r,'mais');
+ 463  solve promat using nlp maximizing Z;
+ 464  tabEx(r,pmp,'apres')   = X.l(r,pmp,'plu','hiv');
+ 465  tabEx(r,pmp,'var_pct') = 100*(tabEx(r,pmp,'apres')/tabEx(r,pmp,'avant') - 1);
+ 466  tabExN(pmp,'avant')    = sum(r, tabEx(r,pmp,'avant'));
+ 467  tabExN(pmp,'apres')    = sum(r, tabEx(r,pmp,'apres'));
+ 468  tabExN(pmp,'var_pct')  = 100*(tabExN(pmp,'apres')/tabExN(pmp,'avant') - 1);
+ 469  pg(r,'mais') = pg(r,'mais')/1.05;
+ 470  option tabEx:2:2:1, tabExN:2:1:1;
+ 471  display "=== ETAPE C : EXERCICE, PRIX DU MAIS + 5 % ===", tabEx, tabExN;
+ 472   
+ 473   
+ 474  * ----------------------------------------------------------------------------
+ 475  * 6. SIMULATIONS : REFERENCE, SENSIBILITE ET MONTE-CARLO
+ 476  * ----------------------------------------------------------------------------
+ 477  Parameters
+ 478     resW(u,sc)       'surplus economique espere hors couts d amenagement (millions FCFA)'
+ 479     resA(u,sc,r,i)   'superficies amenagees (1000 ha)'
+ 480     resMS(u,sc)      'statut du modele (1 ou 2 = optimum)'
+ 481     resX(sc,r,c,t,s) 'assolement (1000 ha)'
+ 482     resQ(sc,c)       'production esperee (1000 t)'
+ 483     resQk(sc,c,k)    'production par etat climatique (1000 t)'
+ 484     resPv(sc,k)      'prix des legumes par etat climatique (FCFA/kg)'
+ 485     resInc(sc,k)     'revenu agricole net par etat climatique (millions FCFA)'
+ 486     resEmp(sc)       'travail agricole (1000 jours)'
+ 487     resWat(sc)       'eau de contre-saison (millions de m3)'
+ 488     resCS(sc)        'surplus espere des consommateurs de legumes (millions FCFA)'
+ 489     resDev(sc)       'ecart maximal au calibrage en reference (%)'
+ 490     resRente(sc,r,i,s) 'prix implicite de la terre amenagee : valeur duale (1000 FCFA/ha)'
+ 491     resEau(sc,r)     'prix implicite de l eau de contre-saison : valeur duale (FCFA/m3)'
+ 492     resTerre(sc,r)   'prix implicite de la terre pluviale : valeur duale (1000 FCFA/ha)'
+ 493     resZ(sc)         'surplus economique espere, hors couts d amenagement (millions FCFA)' ;
+ 494   
+ 495  promat.solveLink = 5;
+ 496   
+ 497  loop(u,
+ 498     pr(k) = prU(u,k);  utl = utlU(u);  wsh = wage*wsfU(u);  dsp('bfa') = dspU(u);
+ 499     yk(c,t,s,k)$a(c,t,s) = ynor(c,t,s)*fk(t,s,k)*(1 + (mYld(u) - 1)$i(t));
+ 500     yk('riz','bfa',s,k)$a('riz','bfa',s) = yk('riz','bfa',s,k)*mYbf(u);
+ 501     cc(c,t) = cst(c,t)*(1 + (mCv(u) - 1)$sameas(c,'legumes'));
+ 502     qext = qext0 + Q0vU(u) - Q0v;
+ 503     ybar(c,t,s) = sum(k, pr(k)*yk(c,t,s,k));
+ 504     pg(r,g)     = p0(g)*pidx(r,g)*(1 + (mPr(u) - 1)$sameas(g,'riz'));
+ 505     alpha       = mPv(u)*p0v*(1 + 1/elaU(u));
+ 506     beta        = mPv(u)*p0v/(elaU(u)*Q0vU(u));
+ 507     promat.solPrint = 2$(not sameas(u,'base'));
+ 508   
+ 509     loop(sc$scu(u,sc),
+ 510        AV.lo(r,i) = 0;
+ 511        if(sameas(sc,'OPT'),
+ 512           AV.up(r,i) = capA(r,i);  budget = budP1;  dspr(r) = dsp('bfa');
+ 513        else
+ 514           AV.fx(r,i) = Asc(sc,r,i);  budget = 1e9;
+ 515           dspr(r)$Asc(sc,r,'bfa') = min(dsp('bfa'), Lbft(r)/Asc(sc,r,'bfa'));
+ 516        );
+ 517        solve promat using nlp maximizing Z;
+ 518   
+ 519        resMS(u,sc)    = promat.modelStat;
+ 520        resA(u,sc,r,i) = AV.l(r,i);
+ 521        resW(u,sc)     = Z.l + sum((r,i), annc(i)*AV.l(r,i));
+ 522   
+ 523        if(sameas(u,'base'),
+ 524           resX(sc,r,c,t,s)$a(c,t,s) = X.l(r,c,t,s);
+ 525           resQk(sc,c,k)  = sum((r,t,s)$a(c,t,s), yk(c,t,s,k)*X.l(r,c,t,s));
+ 526           resQ(sc,c)     = sum(k, pr(k)*resQk(sc,c,k));
+ 527           resPv(sc,k)    = alpha - beta*QV.l(k);
+ 528           resInc(sc,k)   = sum((r,g,t,s)$a(g,t,s), pg(r,g)*yk(g,t,s,k)*X.l(r,g,t,s))
+ 529                          + resPv(sc,k)*resQk(sc,'legumes',k)
+ 530                          - sum((r,c,t,s)$a(c,t,s), cc(c,t)*X.l(r,c,t,s));
+ 531           resEmp(sc)     = sum((r,c,t,s)$a(c,t,s), lab(c,t)*X.l(r,c,t,s));
+ 532           resWat(sc)     = sum((r,c,i)$a(c,i,'cs'), wreq(c)*X.l(r,c,i,'cs'));
+ 533           resCS(sc)      = sum(k, pr(k)*0.5*beta*sqr(QV.l(k)));
+ 534           resDev(sc)$sameas(sc,'REF') = 100*smax((r,pmp), abs(X.l(r,pmp,'plu','hiv') - X0(r,pmp))/X0(r,pmp));
+ 535  *        ETAPE D (didactique) : prix implicites
+ 536           resRente(sc,r,i,s) = eLandAm.m(r,i,s);
+ 537           resEau(sc,r)       = eWater.m(r);
+ 538           resTerre(sc,r)     = eLandPlu.m(r);
+ 539           resZ(sc)           = resW(u,sc);
+ 540        );
+ 541     );
+ 542  );
+ 543   
+ 544  * ----------------------------------------------------------------------------
+ 545  * 7. ANALYSE COUTS-AVANTAGES
+ 546  * ----------------------------------------------------------------------------
+ 547  Parameters
+ 548     wk(sc,y)       'calendrier des travaux (part realisee dans l annee)'
+ 549     GB(u,sc)       'avantage economique annuel en regime de croisiere (millions FCFA)'
+ 550     invS(u,sc)     'etudes (millions FCFA)'
+ 551     invW(u,sc)     'travaux et equipements (millions FCFA)'
+ 552     omA(u,sc)      'entretien annuel en regime de croisiere (millions FCFA)'
+ 553     rpA(u,sc)      'renouvellement des equipements (millions FCFA)'
+ 554     eff(u,sc,y)    'part des avantages de croisiere atteinte dans l annee'
+ 555     done(u,sc,y)   'part des amenagements achevee avant l annee'
+ 556     CFb(u,sc,y)    'avantages (millions FCFA)'
+ 557     CFc(u,sc,y)    'couts (millions FCFA)'
+ 558     CF(u,sc,y)     'flux net (millions FCFA)'
+ 559     NPV(u,sc,dr)   'valeur actuelle nette (millions FCFA)'
+ 560     PVB(u,sc)      'valeur actuelle des avantages a 6 % (millions FCFA)'
+ 561     PVC(u,sc)      'valeur actuelle des couts a 6 % (millions FCFA)'
+ 562     PVI(u,sc)      'valeur actuelle de l investissement a 6 % (millions FCFA)'
+ 563     BCR(u,sc)      'ratio avantages-couts a 6 %'
+ 564     EIRR(u,sc)     'taux de rentabilite economique'
+ 565     svB(u,sc)      'valeur critique : baisse des avantages annulant la VAN (%)'
+ 566     svC(u,sc)      'valeur critique : hausse des couts annulant la VAN (%)'
+ 567     lo(u,sc), hi(u,sc), mid(u,sc), fmid(u,sc) ;
+ 568   
+ 569  * P1, BF, IR, OPT : moitie des travaux en annee 2, moitie en annee 3 ; CN : cinq tranches
+ 570  wk(sx,'y2') = 0.5;  wk(sx,'y3') = 0.5;
+ 571  wk('CN',y)  = 0;    wk('CN',y)$(ord(y) >= 2 and ord(y) <= 6) = 0.2;
+ 572   
+ 573  GB(u,sx)$scu(u,sx)   = resW(u,sx) - resW(u,'REF');
+ 574  invS(u,sx)$scu(u,sx) = mInv(u)*sum((r,i), 1000*std(i)*resA(u,sx,r,i));
+ 575  invW(u,sx)$scu(u,sx) = mInv(u)*sum((r,i), 1000*(inv(i) - std(i))*resA(u,sx,r,i));
+ 576  omA(u,sx)$scu(u,sx)  = mOm(u)*sum((r,i), 1000*omr(i)*inv(i)*resA(u,sx,r,i));
+ 577  rpA(u,sx)$scu(u,sx)  = sum((r,i), 1000*rpl(i)*resA(u,sx,r,i));
+ 578   
+ 579  * montee en puissance : 50 %, 75 % puis 100 % a partir de l annee suivant les travaux
+ 580  eff(u,sx,y)$scu(u,sx)  = sum(yy$(wk(sx,yy) and ord(y) - ord(yy) - dlyU(u) >= 1),
+ 581                               wk(sx,yy)*min(1, 0.25 + 0.25*(ord(y) - ord(yy) - dlyU(u))));
+ 582  done(u,sx,y)$scu(u,sx) = sum(yy$(wk(sx,yy) and ord(yy) + dlyU(u) < ord(y)), wk(sx,yy));
+ 583   
+ 584  CFb(u,sx,y)$scu(u,sx) = GB(u,sx)*eff(u,sx,y);
+ 585  CFc(u,sx,y)$scu(u,sx) = invS(u,sx)$(ord(y) = 1)
+ 586                        + invW(u,sx)*sum(yy$(wk(sx,yy) and ord(yy) + dlyU(u) = ord(y)), wk(sx,yy))
+ 587                        + omA(u,sx)*done(u,sx,y)
+ 588                        + rpA(u,sx)*sum(yy$(wk(sx,yy) and ord(yy) + dlyU(u) + 10 = ord(y)), wk(sx,yy));
+ 589  CF(u,sx,y)$scu(u,sx)  = CFb(u,sx,y) - CFc(u,sx,y);
+ 590   
+ 591  NPV(u,sx,dr)$scu(u,sx) = sum(y, CF(u,sx,y)/power(1 + rate(dr), ord(y)));
+ 592  PVB(u,sx)$scu(u,sx)    = sum(y, CFb(u,sx,y)/power(1.06, ord(y)));
+ 593  PVC(u,sx)$scu(u,sx)    = sum(y, CFc(u,sx,y)/power(1.06, ord(y)));
+ 594  PVI(u,sx)$scu(u,sx)    = sum(y, (invS(u,sx)$(ord(y) = 1)
+ 595                           + invW(u,sx)*sum(yy$(wk(sx,yy) and ord(yy) + dlyU(u) = ord(y)), wk(sx,yy)))/power(1.06, ord(y)));
+ 596  BCR(u,sx)$(scu(u,sx) and PVC(u,sx) > 0) = PVB(u,sx)/PVC(u,sx);
+ 597  svB(u,sx)$(scu(u,sx) and PVB(u,sx) > 0) = 100*NPV(u,sx,'t06')/PVB(u,sx);
+ 598  svC(u,sx)$(scu(u,sx) and PVC(u,sx) > 0) = 100*NPV(u,sx,'t06')/PVC(u,sx);
+ 599   
+ 600  * taux de rentabilite economique par dichotomie
+ 601  lo(u,sx)$scu(u,sx) = -0.90;  hi(u,sx)$scu(u,sx) = 2.00;
+ 602  loop(it,
+ 603     mid(u,sx)$scu(u,sx)  = (lo(u,sx) + hi(u,sx))/2;
+ 604     fmid(u,sx)$scu(u,sx) = sum(y, CF(u,sx,y)/power(1 + mid(u,sx), ord(y)));
+ 605     lo(u,sx)$(scu(u,sx) and fmid(u,sx) >  0) = mid(u,sx);
+ 606     hi(u,sx)$(scu(u,sx) and fmid(u,sx) <= 0) = mid(u,sx);
+ 607  );
+ 608  EIRR(u,sx)$scu(u,sx) = 100*mid(u,sx);
+ 609   
+ 610  * ============================================================================
+ 611  * ETAPE E (didactique) : LES FLUX ANNEE PAR ANNEE ET LA DICHOTOMIE DU TAUX DE RENTABILITE
+ 612  * ============================================================================
+ 613  Set fl 'colonnes du tableau des flux' / montee, avantages, couts, net, facteur, actualise / ;
+ 614  Parameter tabFlux(sc,y,fl) 'flux du jeu de reference (millions FCFA) ; facteur = 1/1,06^t' ;
+ 615  tabFlux(sx,y,'montee')    = eff('base',sx,y);
+ 616  tabFlux(sx,y,'avantages') = CFb('base',sx,y);
+ 617  tabFlux(sx,y,'couts')     = CFc('base',sx,y);
+ 618  tabFlux(sx,y,'net')       = CF('base',sx,y);
+ 619  tabFlux(sx,y,'facteur')   = 1/power(1.06, ord(y));
+ 620  tabFlux(sx,y,'actualise') = CF('base',sx,y)/power(1.06, ord(y));
+ 621  Set tr 'colonnes de la dichotomie' / bas, haut, milieu, VAN / ;
+ 622  Parameter trace(it,tr) 'dichotomie du taux de rentabilite de P1 : quinze premieres iterations (taux en %, VAN en millions FCFA)' ;
+ 623  Scalars tlo / -0.90 /, thi / 2.00 /, tmid, tf ;
+ 624  loop(it$(ord(it) <= 15),
+ 625     tmid = (tlo + thi)/2;
+ 626     tf   = sum(y, CF('base','P1',y)/power(1 + tmid, ord(y)));
+ 627     trace(it,'bas') = 100*tlo;  trace(it,'haut') = 100*thi;  trace(it,'milieu') = 100*tmid;  trace(it,'VAN') = tf;
+ 628     if(tf > 0, tlo = tmid; else thi = tmid; );
+ 629  );
+ 630   
+ 631  * ----------------------------------------------------------------------------
+ 632  * 8. TABLEAUX DE RESULTATS
+ 633  * ----------------------------------------------------------------------------
+ 634  Parameters
+ 635     tabSc(sc,*)   'synthese des scenarios (reference des parametres)'
+ 636     tabProd(sc,c) 'production esperee (1000 t)'
+ 637     tabDq(sc,c)   'variation de production par rapport a REF (1000 t)'
+ 638     tabSec(sc,*)  'resultats en annee seche et variabilite'
+ 639     tabSens(u,*)  'sensibilite : VAN a 6 % (millions FCFA) et TRE (%)'
+ 640     tabHa(sc,*)   'indicateurs par hectare amenage'
+ 641     tabCF(sc,y)   'flux nets de reference (millions FCFA)' ;
+ 642   
+ 643  tabSc(sx,'BF_ha')    = 1000*sum(r, resA('base',sx,r,'bfa'));
+ 644  tabSc(sx,'IRR_ha')   = 1000*sum(r, resA('base',sx,r,'irr'));
+ 645  tabSc(sx,'Invest')   = invS('base',sx) + invW('base',sx);
+ 646  tabSc(sx,'AvAnnuel') = GB('base',sx);
+ 647  tabSc(sx,'VAN_6')    = NPV('base',sx,'t06');
+ 648  tabSc(sx,'VAN_10')   = NPV('base',sx,'t10');
+ 649  tabSc(sx,'VAN_12')   = NPV('base',sx,'t12');
+ 650  tabSc(sx,'TRE_pct')  = EIRR('base',sx);
+ 651  tabSc(sx,'RatioAC')  = BCR('base',sx);
+ 652  tabSc(sx,'CritAv')   = svB('base',sx);
+ 653  tabSc(sx,'CritCout') = svC('base',sx);
+ 654   
+ 655  tabProd(sc,c) = resQ(sc,c);
+ 656  tabDq(sx,c)   = resQ(sx,c) - resQ('REF',c);
+ 657   
+ 658  tabSec(sc,'RizSec')    = resQk(sc,'riz','sec');
+ 659  tabSec(sc,'RizNor')    = resQk(sc,'riz','nor');
+ 660  tabSec(sc,'RevSec')    = resInc(sc,'sec');
+ 661  tabSec(sc,'RevEsp')    = sum(k, prB(k)*resInc(sc,k));
+ 662  tabSec(sc,'PrixLeg')   = sum(k, prB(k)*resPv(sc,k));
+ 663  tabSec(sc,'Emploi')    = resEmp(sc);
+ 664  tabSec(sc,'Eau_Mm3')   = resWat(sc);
+ 665  tabSec(sx,'RizUsine')  = milr*(resQ(sx,'riz') - resQ('REF','riz'));
+ 666  tabSec(sx,'EmploisEq') = 1000*(resEmp(sx) - resEmp('REF'))/250;
+ 667  tabSec(sx,'dSurpCons') = resCS(sx) - resCS('REF');
+ 668  tabSec(sx,'dSurpProd') = GB('base',sx) - (resCS(sx) - resCS('REF'));
+ 669   
+ 670  tabHa(sx,'InvHa')    = tabSc(sx,'Invest')/(tabSc(sx,'BF_ha') + tabSc(sx,'IRR_ha'));
+ 671  tabHa(sx,'AvHaAn')   = GB('base',sx)/(tabSc(sx,'BF_ha') + tabSc(sx,'IRR_ha'));
+ 672  tabHa(sx,'VANfranc') = NPV('base',sx,'t06')/tabSc(sx,'Invest');
+ 673  tabHa(sx,'CoutCrit') = 1 + NPV('base',sx,'t06')/PVI('base',sx);
+ 674   
+ 675  tabCF(sx,y) = CF('base',sx,y);
+ 676   
+ 677  tabSens('base','VAN_P1') = NPV('base','P1','t06');  tabSens('base','TRE_P1') = EIRR('base','P1');
+ 678  tabSens('base','VAN_BF') = NPV('base','BF','t06');  tabSens('base','TRE_BF') = EIRR('base','BF');
+ 679  tabSens('base','VAN_IR') = NPV('base','IR','t06');  tabSens('base','TRE_IR') = EIRR('base','IR');
+ 680  tabSens(us,'VAN_P1') = NPV(us,'P1','t06');  tabSens(us,'TRE_P1') = EIRR(us,'P1');
+ 681  tabSens(us,'VAN_BF') = NPV(us,'BF','t06');  tabSens(us,'TRE_BF') = EIRR(us,'BF');
+ 682  tabSens(us,'VAN_IR') = NPV(us,'IR','t06');  tabSens(us,'TRE_IR') = EIRR(us,'IR');
+ 683   
+ 684  Scalar nmc 'nombre de tirages' ;
+ 685  nmc = card(un);
+ 686  Set mcs(sc) 'scenarios soumis au tirage aleatoire' / P1, BF / ;
+ 687  Parameter tabMC(sc,*) 'Monte-Carlo : VAN a 6 % (millions FCFA) et TRE (%)' ;
+ 688  tabMC(mcs,'Tirages')  = nmc;
+ 689  tabMC(mcs,'VANmoy')   = sum(un, NPV(un,mcs,'t06'))/nmc;
+ 690  tabMC(mcs,'VANect')   = sqrt(sum(un, sqr(NPV(un,mcs,'t06') - tabMC(mcs,'VANmoy')))/(nmc - 1));
+ 691  tabMC(mcs,'VANmin')   = smin(un, NPV(un,mcs,'t06'));
+ 692  tabMC(mcs,'VANmax')   = smax(un, NPV(un,mcs,'t06'));
+ 693  tabMC(mcs,'P_VANneg') = 100*sum(un$(NPV(un,mcs,'t06') < 0), 1)/nmc;
+ 694  tabMC(mcs,'TREmoy')   = sum(un, EIRR(un,mcs))/nmc;
+ 695  tabMC(mcs,'P_TRE_6')  = 100*sum(un$(EIRR(un,mcs) < 6), 1)/nmc;
+ 696  tabMC(mcs,'P_TRE_12') = 100*sum(un$(EIRR(un,mcs) < 12), 1)/nmc;
+ 697  tabMC(mcs,'Optimums') = 100*sum(un$(resMS(un,mcs) <= 2 and resMS(un,'REF') <= 2), 1)/nmc;
+ 698   
+ 699  option tabSc:1:1:1, tabProd:1:1:1, tabDq:2:1:1, tabSec:1:1:1, tabSens:1:1:1, tabMC:1:1:1, tabHa:3:1:1;
+ 700  display "=== ETAPE 2 : VERIFICATION DU CALIBRAGE (ecart maximal en %) ===", resDev;
+ 701  display "=== ETAPE 3 : RESULTATS PAR SCENARIO (millions FCFA) ===", tabSc, tabHa;
+ 702  display "=== PRODUCTION (1000 t) ===", tabProd, tabDq, tabSec;
+ 703  display "=== ETAPE 4 : SENSIBILITE ===", tabSens;
+ 704  display "=== ETAPE 5 : MONTE-CARLO (500 tirages) ===", tabMC;
+ 705  option resRente:1:2:2, resEau:1:1:1, resTerre:1:1:1, tabFlux:1:2:1, trace:3:1:1;
+ 706  display "=== ETAPE D : PRIX IMPLICITES (valeurs duales) ===", resRente, resEau, resTerre, resZ;
+ 707  display "=== ETAPE E : FLUX ET DICHOTOMIE ===", tabFlux, trace;
+ 708   
+ 709  execute_unload 'pm_didactique.gdx';
+
+
+COMPILATION TIME     =        0.000 SECONDS      3 MB  55.2.0 1e514efe WEX-WEI
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 21:10:46 Page 2
+PROMAT-IRRIG, version didactique : construire pas a pas un modele de programmation mathematique agricole
+E x e c u t i o n
+
+
+----    398 === ETAPE A1 : MARGES PAR HECTARE ===
+
+----    398 PARAMETER mrgN  marge par hectare au prix national (rendement en t/ha, prix en FCFA/kg, le reste en 1000 FCFA/ha)
+
+                  rendement        prix     produit     charges     travail       marge
+
+riz    .plu.hiv         0.9       160.0       140.8        79.1       114.2       -52.5
+riz    .bft.hiv         2.7       160.0       430.4       148.4       144.4       137.6
+riz    .bfa.hiv         3.6       160.0       580.1       203.6       200.8       175.7
+riz    .irr.hiv         4.5       160.0       714.6       335.5       252.0       127.1
+riz    .irr.cs          4.5       160.0       714.6       335.5       252.0       127.1
+mais   .plu.hiv         1.2       180.0       222.7        55.0       115.5        52.2
+mais   .bfa.cs          1.7       180.0       312.7       120.0       124.7        68.0
+mais   .irr.hiv         2.6       180.0       464.5       150.0       131.2       183.2
+mais   .irr.cs          2.6       180.0       464.5       150.0       131.2       183.2
+sorgho .plu.hiv         0.9       220.0       206.1        20.0       115.5        70.6
+soja   .plu.hiv         1.1       223.0       254.2        35.0       105.0       114.2
+soja   .irr.hiv         1.5       223.0       332.0        60.0       118.1       153.9
+legumes.bfa.cs          7.7       237.0      1829.6       350.0       367.5      1112.1
+legumes.irr.cs          9.9       237.0      2352.2       400.0       393.8      1558.5
+
+
+----    398 PARAMETER mrg  marge economique esperee par hectare et par region (1000 FCFA/ha)
+
+            riz         riz         riz         riz         riz        mais        mais        mais        mais      sorgho        soja        soja     legumes     legumes
+            plu         bft         bfa         irr         irr         plu         bfa         irr         irr         plu         plu         irr         bfa         irr
+            hiv         hiv         hiv         hiv          cs         hiv          cs         hiv          cs         hiv         hiv         hiv          cs          cs
+
+MAR       -46.0       157.6       202.5       160.2       160.2        68.4        90.7       217.1       217.1        96.8       114.2       153.9      1112.1      1558.5
+PLA       -55.4       128.7       163.6       112.2       112.2        41.6        53.2       161.3       161.3        67.9       114.2       153.9      1112.1      1558.5
+CEN       -52.2       138.6       177.0       128.7       128.7        63.1        83.4       206.1       206.1        76.6       114.2       153.9      1112.1      1558.5
+KAR       -55.1       129.5       164.7       113.7       113.7        65.4        86.6       210.9       210.9        81.1       114.2       153.9      1112.1      1558.5
+SAV       -52.2       138.6       177.0       128.7       128.7        51.9        67.6       182.7       182.7        60.7       114.2       153.9      1112.1      1558.5
+
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 21:10:46 Page 3
+PROMAT-IRRIG, version didactique : construire pas a pas un modele de programmation mathematique agricole
+Equation Listing    SOLVE naif Using LP From line 405
+
+
+---- eLandPlu  =L=  terres pluviales
+
+eLandPlu(MAR)..  X(MAR,riz,plu,hiv) + X(MAR,mais,plu,hiv) + X(MAR,sorgho,plu,hiv) + X(MAR,soja,plu,hiv) + AV(MAR,irr) =L= 142.973672947053 ; (LHS = 7.42342657342658)
+     
+eLandPlu(PLA)..  X(PLA,riz,plu,hiv) + X(PLA,mais,plu,hiv) + X(PLA,sorgho,plu,hiv) + X(PLA,soja,plu,hiv) + AV(PLA,irr) =L= 595.780574565435 ; (LHS = 13.5035664335664)
+     
+eLandPlu(CEN)..  X(CEN,riz,plu,hiv) + X(CEN,mais,plu,hiv) + X(CEN,sorgho,plu,hiv) + X(CEN,soja,plu,hiv) + AV(CEN,irr) =L= 318.651288211788 ; (LHS = 13.0793706293706)
+     
+REMAINING 2 ENTRIES SKIPPED
+
+
+---- eLandBft  =L=  bas-fonds traditionnels
+
+eLandBft(MAR)..  X(MAR,riz,bft,hiv) + 0.5*AV(MAR,bfa) =L= 3.67342657342657 ; (LHS = 0)
+     
+eLandBft(PLA)..  X(PLA,riz,bft,hiv) + 0.5*AV(PLA,bfa) =L= 6.68213786213786 ; (LHS = 0)
+     
+eLandBft(CEN)..  X(CEN,riz,bft,hiv) + 0.5*AV(CEN,bfa) =L= 6.47222777222777 ; (LHS = 0)
+     
+REMAINING 2 ENTRIES SKIPPED
+
+
+---- eLandAm  =L=  superficies amenagees par saison
+
+eLandAm(MAR,bfa,hiv)..  X(MAR,riz,bfa,hiv) - 0.8*AV(MAR,bfa) =L= 0.0976 ; (LHS = 0)
+     
+eLandAm(MAR,bfa,cs)..  X(MAR,mais,bfa,cs) + X(MAR,legumes,bfa,cs) - 0.24*AV(MAR,bfa) =L= 0.02928 ; (LHS = 0)
+     
+eLandAm(MAR,irr,hiv)..  X(MAR,riz,irr,hiv) + X(MAR,mais,irr,hiv) + X(MAR,soja,irr,hiv) - 0.8*AV(MAR,irr) =L= 1.2444 ; (LHS = 0)
+     
+REMAINING 17 ENTRIES SKIPPED
+
+
+---- eWater  =L=  eau de contre-saison des perimetres irrigues
+
+eWater(MAR)..  12*X(MAR,riz,irr,cs) + 6*X(MAR,mais,irr,cs) + 5.5*X(MAR,legumes,irr,cs) - 7.2*AV(MAR,irr) =L= 11.1996 ; (LHS = 0)
+     
+eWater(PLA)..  12*X(PLA,riz,irr,cs) + 6*X(PLA,mais,irr,cs) + 5.5*X(PLA,legumes,irr,cs) - 7.2*AV(PLA,irr) =L= 0.432 ; (LHS = 0)
+     
+eWater(CEN)..  12*X(CEN,riz,irr,cs) + 6*X(CEN,mais,irr,cs) + 5.5*X(CEN,legumes,irr,cs) - 7.2*AV(CEN,irr) =L= 0 ; (LHS = 0)
+     
+REMAINING 2 ENTRIES SKIPPED
+
+
+---- eRizEx  =G=  les perimetres existants restent rizicoles
+
+eRizEx(MAR,hiv)..  X(MAR,riz,irr,hiv) =G= 1.2444 ; (LHS = 0, INFES = 1.2444 ****)
+     
+eRizEx(MAR,cs)..  X(MAR,riz,irr,cs) =G= 0.833748 ; (LHS = 0, INFES = 0.833748 ****)
+     
+eRizEx(PLA,hiv)..  X(PLA,riz,irr,hiv) =G= 0.048 ; (LHS = 0, INFES = 0.048 ****)
+     
+REMAINING 3 ENTRIES SKIPPED
+
+
+---- eObjL  =E=  objectif lineaire (calibrage)
+
+eObjL..  45.9640970143276*X(MAR,riz,plu,hiv) - 157.56585685393*X(MAR,riz,bft,hiv) - 202.530623033331*X(MAR,riz,bfa,hiv) - 160.208123391772*X(MAR,riz,irr,hiv) - 160.208123391772*X(MAR,riz,irr,cs) - 68.3793469063743*X(MAR,mais,plu,hiv) - 90.7477672403979*X(MAR,mais,bfa,cs) - 217.075104843896*X(MAR,mais,irr,hiv) - 217.075104843896*X(MAR,mais,irr,cs) - 96.7760393459897*X(MAR,sorgho,plu,hiv) - 114.22*X(MAR,soja,plu,hiv) - 153.86625*X(MAR,soja,irr,hiv) - 1112.14*X(MAR,legumes,bfa,cs) - 1558.475*X(MAR,legumes,irr,cs) + 55.418759849615*X(PLA,riz,plu,hiv) - 128.664671596063*X(PLA,riz,bft,hiv) - 163.579292340579*X(PLA,riz,bfa,hiv) - 112.223023518928*X(PLA,riz,irr,hiv) - 112.223023518928*X(PLA,riz,irr,cs) - 41.634003759919*X(PLA,mais,plu,hiv) - 53.1918569369275*X(PLA,mais,bfa,cs) - 161.281767746541*X(PLA,mais,irr,hiv) - 161.281767746541*X(PLA,mais,irr,cs) - 67.927143134981*X(PLA,sorgho,plu,hiv) - 114.22*X(PLA,soja,plu,hiv) - 153.86625*X(PLA,soja,irr,hiv) - 1112.14*X(PLA,legumes,bfa,cs) - 1558.475*X(PLA,legumes,irr,cs) + 52.1731293240686*X(CEN,riz,plu,hiv) - 138.585973998018*X(CEN,riz,bft,hiv) - 176.950644667941*X(CEN,riz,bfa,hiv) - 128.695520490203*X(CEN,riz,irr,hiv) - 128.695520490203*X(CEN,riz,irr,cs) - 63.1217153476695*X(CEN,mais,plu,hiv) - 83.3649814542457*X(CEN,mais,bfa,cs) - 206.10718387604*X(CEN,mais,irr,hiv) - 206.10718387604*X(CEN,mais,irr,cs) - 76.6242368456527*X(CEN,sorgho,plu,hiv) - 114.22*X(CEN,soja,plu,hiv) - 153.86625*X(CEN,soja,irr,hiv) - 1112.14*X(CEN,legumes,bfa,cs) - 1558.475*X(CEN,legumes,irr,cs) + 55.1365311082632*X(KAR,riz,plu,hiv) - 129.527393544059*X(KAR,riz,bft,hiv) - 164.742018629915*X(KAR,riz,bfa,hiv) - 113.655414559909*X(KAR,riz,irr,hiv) - 113.655414559909*X(KAR,riz,irr,cs) - 65.4076421123238*X(KAR,mais,plu,hiv) - 86.5748883177901*X(KAR,mais,bfa,cs) - 210.875845166412*X(KAR,mais,irr,hiv) - 210.875845166412*X(KAR,mais,irr,cs) - 81.0788458194114*X(KAR,sorgho,plu,hiv) - 114.22*X(KAR,soja,plu,hiv) - 153.86625*X(KAR,soja,irr,hiv) - 1112.14*X(KAR,legumes,bfa,cs) - 1558.475*X(KAR,legumes,irr,cs) + 52.1731293240686*X(SAV,riz,plu,hiv) - 138.585973998018*X(SAV,riz,bft,hiv) - 176.950644667941*X(SAV,riz,bfa,hiv) - 128.695520490203*X(SAV,riz,irr,hiv) - 128.695520490203*X(SAV,riz,irr,cs) - 51.9206742008634*X(SAV,mais,plu,hiv) - 67.6364378228777*X(SAV,mais,bfa,cs) - 182.740743553216*X(SAV,mais,irr,hiv) - 182.740743553216*X(SAV,mais,irr,cs) - 60.7149190822288*X(SAV,sorgho,plu,hiv) - 114.22*X(SAV,soja,plu,hiv) - 153.86625*X(SAV,soja,irr,hiv) - 1112.14*X(SAV,legumes,bfa,cs) - 1558.475*X(SAV,legumes,irr,cs) + ZL =E= 0 ; (LHS = 3714.540375, INFES = 3714.540375 ****)
+     
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 21:10:46 Page 4
+PROMAT-IRRIG, version didactique : construire pas a pas un modele de programmation mathematique agricole
+Column Listing      SOLVE naif Using LP From line 405
+
+
+---- X  superficie cultivee (1000 ha)
+
+X(MAR,riz,plu,hiv)
+                (.LO, .L, .UP, .M = 7.42342657342657, 7.42342657342657, 7.42342657342657, 0)
+        1       eLandPlu(MAR)
+       45.9641  eObjL
+
+X(MAR,riz,bft,hiv)
+                (.LO, .L, .UP, .M = 0, 0, +INF, 0)
+        1       eLandBft(MAR)
+     -157.5659  eObjL
+
+REMAINING 68 ENTRIES SKIPPED
+
+---- AV  superficie nouvellement amenagee (1000 ha)
+
+AV(MAR,bfa)
+                (.LO, .L, .UP, .M = 0, 0, 0, 0)
+        0.5     eLandBft(MAR)
+       -0.8     eLandAm(MAR,bfa,hiv)
+       -0.24    eLandAm(MAR,bfa,cs)
+
+AV(MAR,irr)
+                (.LO, .L, .UP, .M = 0, 0, 0, 0)
+        1       eLandPlu(MAR)
+       -0.8     eLandAm(MAR,irr,hiv)
+       -0.8     eLandAm(MAR,irr,cs)
+       -7.2     eWater(MAR)
+
+REMAINING 8 ENTRIES SKIPPED
+
+---- ZL  marge esperee du modele de calibrage (millions FCFA)
+
+ZL
+                (.LO, .L, .UP, .M = -INF, 0, +INF, 0)
+        1       eObjL
+
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 21:10:46 Page 5
+PROMAT-IRRIG, version didactique : construire pas a pas un modele de programmation mathematique agricole
+Range Statistics    SOLVE naif Using LP From line 405
+
+
+RANGE STATISTICS (ABSOLUTE NON-ZERO FINITE VALUES)
+
+RHS       [min, max] : [ 2.680E-02, 5.958E+02] - Zero values observed as well
+Bound     [min, max] : [ 7.423E+00, 2.849E+01] - Zero values observed as well
+Matrix    [min, max] : [ 2.400E-01, 1.558E+03]
+
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 21:10:46 Page 6
+PROMAT-IRRIG, version didactique : construire pas a pas un modele de programmation mathematique agricole
+Model Statistics    SOLVE naif Using LP From line 405
+
+
+MODEL STATISTICS
+
+BLOCKS OF EQUATIONS           6     SINGLE EQUATIONS           42
+BLOCKS OF VARIABLES           3     SINGLE VARIABLES           81
+NON ZERO ELEMENTS           197
+
+
+GENERATION TIME      =        0.016 SECONDS      5 MB  55.2.0 1e514efe WEX-WEI
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 21:10:46 Page 7
+PROMAT-IRRIG, version didactique : construire pas a pas un modele de programmation mathematique agricole
+Solution Report     SOLVE naif Using LP From line 405
+
+
+               S O L V E      S U M M A R Y
+
+     MODEL   naif                OBJECTIVE  ZL
+     TYPE    LP                  DIRECTION  MAXIMIZE
+     SOLVER  CPLEX               FROM LINE  405
+
+**** SOLVER STATUS     1 Normal Completion
+**** MODEL STATUS      1 Optimal
+**** OBJECTIVE VALUE           169120.0868
+
+ RESOURCE USAGE, LIMIT          0.063 10000000000.000
+ ITERATION COUNT, LIMIT         6    2147483647
+*** This solver runs with a demo license. No commercial use.
+--- GMO setup time: 0.02s
+--- GMO memory 0.51 Mb (peak 0.51 Mb)
+--- Dictionary memory 0.00 Mb
+--- Cplex 22.2.0.1 link memory 0.00 Mb (peak 0.01 Mb)
+--- Starting Cplex
+
+
+--- LP status (1): optimal.
+--- Cplex Time: 0.06sec (det. 0.06 ticks)
+
+
+Optimal solution found
+Objective:       169120.086760
+
+
+
+**** REPORT SUMMARY :        0     NONOPT
+                             0 INFEASIBLE
+                             0  UNBOUNDED
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 21:10:46 Page 8
+PROMAT-IRRIG, version didactique : construire pas a pas un modele de programmation mathematique agricole
+E x e c u t i o n
+
+
+----    417 === ETAPE A2 : LE MODELE NAIF SE SPECIALISE ===
+
+----    417 PARAMETER tabNaif  terres pluviales : superficies observees et superficies du modele naif (1000 ha)
+
+               observe        naif   ecart_pct
+
+MAR.riz            7.4         7.4
+MAR.mais         129.0                  -100.0
+MAR.sorgho         3.9                  -100.0
+MAR.soja           2.7       135.6      4873.8
+PLA.riz           13.5        13.5
+PLA.mais         415.2                  -100.0
+PLA.sorgho        93.5                  -100.0
+PLA.soja          73.6       582.3       691.3
+CEN.riz           13.1        13.1
+CEN.mais         136.5                  -100.0
+CEN.sorgho        68.3                  -100.0
+CEN.soja         100.8       305.6       203.0
+KAR.riz            8.3         8.3
+KAR.mais          60.7                  -100.0
+KAR.sorgho        77.4                  -100.0
+KAR.soja          13.6       151.7      1013.6
+SAV.riz           28.5        28.5
+SAV.mais          91.5                  -100.0
+SAV.sorgho       107.1                  -100.0
+SAV.soja          81.8       280.4       243.0
+
+
+----    417 PARAMETER zNaif                =   169120.087  marge totale du modele naif (millions FCFA)
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 21:10:46 Page 9
+PROMAT-IRRIG, version didactique : construire pas a pas un modele de programmation mathematique agricole
+Range Statistics    SOLVE calib Using LP From line 419
+
+
+RANGE STATISTICS (ABSOLUTE NON-ZERO FINITE VALUES)
+
+RHS       [min, max] : [ 2.680E-02, 5.958E+02] - Zero values observed as well
+Bound     [min, max] : [ 7.423E+00, 2.849E+01] - Zero values observed as well
+Matrix    [min, max] : [ 2.400E-01, 1.558E+03]
+
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 21:10:46 Page 10
+PROMAT-IRRIG, version didactique : construire pas a pas un modele de programmation mathematique agricole
+Model Statistics    SOLVE calib Using LP From line 419
+
+
+MODEL STATISTICS
+
+BLOCKS OF EQUATIONS           7     SINGLE EQUATIONS           57
+BLOCKS OF VARIABLES           3     SINGLE VARIABLES           81
+NON ZERO ELEMENTS           212
+
+
+GENERATION TIME      =        0.015 SECONDS      5 MB  55.2.0 1e514efe WEX-WEI
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 21:10:46 Page 11
+PROMAT-IRRIG, version didactique : construire pas a pas un modele de programmation mathematique agricole
+Solution Report     SOLVE calib Using LP From line 419
+
+
+               S O L V E      S U M M A R Y
+
+     MODEL   calib               OBJECTIVE  ZL
+     TYPE    LP                  DIRECTION  MAXIMIZE
+     SOLVER  CPLEX               FROM LINE  419
+
+**** SOLVER STATUS     1 Normal Completion
+**** MODEL STATUS      1 Optimal
+**** OBJECTIVE VALUE           102173.0441
+
+ RESOURCE USAGE, LIMIT          0.000 10000000000.000
+ ITERATION COUNT, LIMIT        11    2147483647
+*** This solver runs with a demo license. No commercial use.
+--- GMO setup time: 0.00s
+--- GMO memory 0.51 Mb (peak 0.51 Mb)
+--- Dictionary memory 0.00 Mb
+--- Cplex 22.2.0.1 link memory 0.00 Mb (peak 0.01 Mb)
+--- Starting Cplex
+
+
+--- LP status (1): optimal.
+--- Cplex Time: 0.00sec (det. 0.12 ticks)
+
+
+Optimal solution found
+Objective:       102173.044079
+
+
+
+**** REPORT SUMMARY :        0     NONOPT
+                             0 INFEASIBLE
+                             0  UNBOUNDED
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 21:10:46 Page 12
+PROMAT-IRRIG, version didactique : construire pas a pas un modele de programmation mathematique agricole
+E x e c u t i o n
+
+
+----    429 === ETAPE 1 : CALIBRAGE PMP ===
+
+----    429 PARAMETER X0  superficies pluviales de reference (1000 ha)
+
+            riz        mais      sorgho        soja
+
+MAR       7.423     128.974       3.851       2.725
+PLA      13.504     415.212      93.482      73.583
+CEN      13.079     136.462      68.273     100.836
+KAR       8.272      60.742      77.377      13.627
+SAV      28.492      91.530     107.137      81.759
+
+
+----    429 PARAMETER repCal  calibrage : valeurs duales (1000 FCFA/ha) et valeur de la terre
+
+         sorgho        soja       terre
+
+MAR      28.397      45.841      68.379
+PLA      26.293      72.586      41.634
+CEN      13.503      51.098      63.122
+KAR      15.671      48.812      65.408
+SAV       8.794      62.299      51.921
+
+
+----    429 PARAMETER qext                 =      142.915  offre de legumes hors modele (1000 t)
+            PARAMETER zObs                 =   102173.044  marge totale aux superficies observees (millions FCFA)
+
+----    437 === ETAPE B1 : DEMANDE INVERSE DE LEGUMES, P = alpha - beta x Q ===
+            PARAMETER alpha                =      575.571  ordonnee a l origine de la demande inverse de legumes
+            PARAMETER beta                 =        2.257  pente de la demande inverse de legumes
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 21:10:46 Page 13
+PROMAT-IRRIG, version didactique : construire pas a pas un modele de programmation mathematique agricole
+Range Statistics    SOLVE promat Using NLP From line 438
+
+
+RANGE STATISTICS (ABSOLUTE NON-ZERO FINITE VALUES)
+
+RHS       [min, max] : [ 2.680E-02, 1.000E+09] - Zero values observed as well
+Bound     [min, max] : [ 7.423E+00, 2.849E+01] - Zero values observed as well
+Matrix    [min, max] : [ 2.400E-01, 1.456E+04]
+
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 21:10:46 Page 14
+PROMAT-IRRIG, version didactique : construire pas a pas un modele de programmation mathematique agricole
+Model Statistics    SOLVE promat Using NLP From line 438
+
+
+MODEL STATISTICS
+
+BLOCKS OF EQUATIONS           8     SINGLE EQUATIONS           46
+BLOCKS OF VARIABLES           4     SINGLE VARIABLES           84
+NON ZERO ELEMENTS           253     NON LINEAR N-Z             13
+CODE LENGTH                  96     CONSTANT POOL              44
+
+
+GENERATION TIME      =        0.000 SECONDS      5 MB  55.2.0 1e514efe WEX-WEI
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 21:10:46 Page 15
+PROMAT-IRRIG, version didactique : construire pas a pas un modele de programmation mathematique agricole
+Solution Report     SOLVE promat Using NLP From line 438
+
+
+               S O L V E      S U M M A R Y
+
+     MODEL   promat              OBJECTIVE  Z
+     TYPE    NLP                 DIRECTION  MAXIMIZE
+     SOLVER  CONOPT              FROM LINE  438
+
+**** SOLVER STATUS     1 Normal Completion
+**** MODEL STATUS      2 Locally Optimal
+**** OBJECTIVE VALUE           161434.4974
+
+ RESOURCE USAGE, LIMIT          0.203 10000000000.000
+ ITERATION COUNT, LIMIT         5    2147483647
+ EVALUATION ERRORS              0             0
+--- *** This solver runs with a demo license. No commercial use.
+ 
+ 
+    C O N O P T   version 4.39.4
+    Copyright (C) GAMS Software GmbH
+                  GAMS Development Corporation
+ 
+    Will use up to 4 threads.
+ 
+ 
+    The user model has 46 constraints and 84 variables
+    with 253 Jacobian elements, 13 of which are nonlinear.
+    The Hessian of the Lagrangian has 13 elements on the diagonal,
+    0 elements below the diagonal, and 13 nonlinear variables.
+ 
+    The pre-triangular part of the model has 26 constraints and 46 variables.
+    The post-triangular part of the model has 4 constraints and variables.
+ 
+    Preprocessed model has 16 constraints and 34 variables
+    with 43 Jacobian elements, 0 of which are nonlinear.
+ 
+ ** Optimal solution. Reduced gradient less than tolerance.
+ 
+ 
+ CONOPT time Total                            0.102 seconds
+   of which: Function evaluations             0.000 =  0.0%
+             1st Derivative evaluations       0.000 =  0.0%
+             2nd Derivative evaluations       0.000 =  0.0%
+             Directional 2nd Deriv(Hess)      0.000 =  0.0%
+             Interval derivative evals        0.002 =  2.0%
+ 
+
+
+**** REPORT SUMMARY :        0     NONOPT
+                             0 INFEASIBLE
+                             0  UNBOUNDED
+                             0     ERRORS
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 21:10:46 Page 16
+PROMAT-IRRIG, version didactique : construire pas a pas un modele de programmation mathematique agricole
+E x e c u t i o n
+
+
+----    452 === ETAPE B2 : CONDITION DU PREMIER ORDRE (colonne naif = modele calibre) ===
+
+----    452 PARAMETER ctlFOC  condition du premier ordre a l optimum (1000 FCFA/ha)
+
+                  cout       terre     recette     coutPMP       ecart
+
+MAR.mais       170.500      68.379     238.879
+MAR.sorgho     135.500      68.379     232.276      28.397 4.40536E-13
+MAR.soja       140.000      68.379     254.220      45.841 1.36424E-12
+PLA.mais       170.500      41.634     212.134
+PLA.sorgho     135.500      41.634     203.427      26.293 -4.9027E-13
+PLA.soja       140.000      41.634     254.220      72.586 -3.0553E-12
+CEN.mais       170.500      63.122     233.622
+CEN.sorgho     135.500      63.122     212.124      13.503 -5.9686E-13
+CEN.soja       140.000      63.122     254.220      51.098 -2.0179E-12
+KAR.mais       170.500      65.408     235.908
+KAR.sorgho     135.500      65.408     216.579      15.671 -5.9686E-13
+KAR.soja       140.000      65.408     254.220      48.812 2.18847E-12
+SAV.mais       170.500      51.921     222.421
+SAV.sorgho     135.500      51.921     196.215       8.794 2.55795E-13
+SAV.soja       140.000      51.921     254.220      62.299 2.76401E-12
+
+
+----    452 PARAMETER ctlRef  superficies observees et superficies du modele calibre (1000 ha)
+
+               observe        naif   ecart_pct
+
+MAR.mais       128.974     128.974 4.44089E-14
+MAR.sorgho       3.851       3.851 -7.7716E-13
+MAR.soja         2.725       2.725 -1.4877E-12
+PLA.mais       415.212     415.212 -5.6621E-13
+PLA.sorgho      93.482      93.482 9.32587E-13
+PLA.soja        73.583      73.583 2.10942E-12
+CEN.mais       136.462     136.462 -2.5868E-12
+CEN.sorgho      68.273      68.273 2.19824E-12
+CEN.soja       100.836     100.836 1.97620E-12
+KAR.mais        60.742      60.742 -1.9762E-12
+KAR.sorgho      77.377      77.377 1.90958E-12
+KAR.soja        13.627      13.626 -2.2315E-12
+SAV.mais        91.530      91.530 3.70814E-12
+SAV.sorgho     107.137     107.137 -1.4322E-12
+SAV.soja        81.759      81.759 -2.2204E-12
+
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 21:10:46 Page 17
+PROMAT-IRRIG, version didactique : construire pas a pas un modele de programmation mathematique agricole
+Range Statistics    SOLVE promat Using NLP From line 463
+
+
+RANGE STATISTICS (ABSOLUTE NON-ZERO FINITE VALUES)
+
+RHS       [min, max] : [ 2.680E-02, 1.000E+09] - Zero values observed as well
+Bound     [min, max] : [ 7.423E+00, 2.849E+01] - Zero values observed as well
+Matrix    [min, max] : [ 2.400E-01, 1.456E+04]
+
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 21:10:46 Page 18
+PROMAT-IRRIG, version didactique : construire pas a pas un modele de programmation mathematique agricole
+Model Statistics    SOLVE promat Using NLP From line 463
+
+
+MODEL STATISTICS
+
+BLOCKS OF EQUATIONS           8     SINGLE EQUATIONS           46
+BLOCKS OF VARIABLES           4     SINGLE VARIABLES           84
+NON ZERO ELEMENTS           253     NON LINEAR N-Z             13
+CODE LENGTH                  96     CONSTANT POOL              44
+
+
+GENERATION TIME      =        0.000 SECONDS      5 MB  55.2.0 1e514efe WEX-WEI
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 21:10:46 Page 19
+PROMAT-IRRIG, version didactique : construire pas a pas un modele de programmation mathematique agricole
+Solution Report     SOLVE promat Using NLP From line 463
+
+
+               S O L V E      S U M M A R Y
+
+     MODEL   promat              OBJECTIVE  Z
+     TYPE    NLP                 DIRECTION  MAXIMIZE
+     SOLVER  CONOPT              FROM LINE  463
+
+**** SOLVER STATUS     1 Normal Completion
+**** MODEL STATUS      2 Locally Optimal
+**** OBJECTIVE VALUE           171681.3641
+
+ RESOURCE USAGE, LIMIT          0.031 10000000000.000
+ ITERATION COUNT, LIMIT         5    2147483647
+ EVALUATION ERRORS              0             0
+--- *** This solver runs with a demo license. No commercial use.
+ 
+ 
+    C O N O P T   version 4.39.4
+    Copyright (C) GAMS Software GmbH
+                  GAMS Development Corporation
+ 
+    Will use up to 4 threads.
+ 
+ 
+    The user model has 46 constraints and 84 variables
+    with 253 Jacobian elements, 13 of which are nonlinear.
+    The Hessian of the Lagrangian has 13 elements on the diagonal,
+    0 elements below the diagonal, and 13 nonlinear variables.
+ 
+    The pre-triangular part of the model has 26 constraints and 46 variables.
+    The post-triangular part of the model has 4 constraints and variables.
+ 
+    Preprocessed model has 16 constraints and 34 variables
+    with 43 Jacobian elements, 0 of which are nonlinear.
+ 
+ ** Optimal solution. Reduced gradient less than tolerance.
+ 
+ 
+ CONOPT time Total                            0.018 seconds
+   of which: Function evaluations             0.000 =  0.0%
+             1st Derivative evaluations       0.000 =  0.0%
+             2nd Derivative evaluations       0.000 =  0.0%
+             Directional 2nd Deriv(Hess)      0.000 =  0.0%
+             Interval derivative evals        0.000 =  0.0%
+ 
+
+
+**** REPORT SUMMARY :        0     NONOPT
+                             0 INFEASIBLE
+                             0  UNBOUNDED
+                             0     ERRORS
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 21:10:46 Page 20
+PROMAT-IRRIG, version didactique : construire pas a pas un modele de programmation mathematique agricole
+E x e c u t i o n
+
+
+----    471 === ETAPE C : EXERCICE, PRIX DU MAIS + 5 % ===
+
+----    471 PARAMETER tabEx  superficies pluviales avant et apres la hausse de 5 % du prix du mais (1000 ha)
+
+                 avant       apres     var_pct
+
+MAR.mais        128.97      130.14        0.90
+MAR.sorgho        3.85        3.04      -21.03
+MAR.soja          2.73        2.37      -13.03
+PLA.mais        415.21      439.44        5.84
+PLA.sorgho       93.48       74.63      -20.17
+PLA.soja         73.58       68.21       -7.31
+CEN.mais        136.46      177.52       30.09
+CEN.sorgho       68.27       38.74      -43.26
+CEN.soja        100.84       89.31      -11.43
+KAR.mais         60.74       91.51       50.65
+KAR.sorgho       77.38       48.26      -37.63
+KAR.soja         13.63       11.98      -12.08
+SAV.mais         91.53      166.57       81.98
+SAV.sorgho      107.14       39.40      -63.23
+SAV.soja         81.76       74.46       -8.93
+
+
+----    471 PARAMETER tabExN  idem, total national (1000 ha)
+
+             avant       apres     var_pct
+
+mais        832.92     1005.18       20.68
+sorgho      350.12      204.06      -41.72
+soja        272.53      246.33       -9.61
+
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 21:10:46 Page 21
+PROMAT-IRRIG, version didactique : construire pas a pas un modele de programmation mathematique agricole
+Range Statistics    SOLVE promat Using NLP From line 517
+
+
+RANGE STATISTICS (ABSOLUTE NON-ZERO FINITE VALUES)
+
+RHS       [min, max] : [ 2.680E-02, 1.000E+09] - Zero values observed as well
+Bound     [min, max] : [ 7.423E+00, 2.849E+01] - Zero values observed as well
+Matrix    [min, max] : [ 2.400E-01, 1.456E+04]
+
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 21:10:46 Page 22
+PROMAT-IRRIG, version didactique : construire pas a pas un modele de programmation mathematique agricole
+Model Statistics    SOLVE promat Using NLP From line 517
+
+
+LOOPS                                    u   base
+                                        sc   REF
+
+
+MODEL STATISTICS
+
+BLOCKS OF EQUATIONS           8     SINGLE EQUATIONS           46
+BLOCKS OF VARIABLES           4     SINGLE VARIABLES           84
+NON ZERO ELEMENTS           253     NON LINEAR N-Z             13
+CODE LENGTH                  96     CONSTANT POOL              44
+
+
+GENERATION TIME      =        0.000 SECONDS      5 MB  55.2.0 1e514efe WEX-WEI
+               L O O P S                  u base
+                                         sc REF
+
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 21:10:46 Page 23
+PROMAT-IRRIG, version didactique : construire pas a pas un modele de programmation mathematique agricole
+Solution Report     SOLVE promat Using NLP From line 517
+
+
+               S O L V E      S U M M A R Y
+
+     MODEL   promat              OBJECTIVE  Z
+     TYPE    NLP                 DIRECTION  MAXIMIZE
+     SOLVER  CONOPT              FROM LINE  517
+
+**** SOLVER STATUS     1 Normal Completion
+**** MODEL STATUS      2 Locally Optimal
+**** OBJECTIVE VALUE           161434.4974
+
+ RESOURCE USAGE, LIMIT          0.047 10000000000.000
+ ITERATION COUNT, LIMIT         4    2147483647
+ EVALUATION ERRORS              0             0
+--- *** This solver runs with a demo license. No commercial use.
+ 
+ 
+    C O N O P T   version 4.39.4
+    Copyright (C) GAMS Software GmbH
+                  GAMS Development Corporation
+ 
+    Will use up to 4 threads.
+ 
+ 
+    The user model has 46 constraints and 84 variables
+    with 253 Jacobian elements, 13 of which are nonlinear.
+    The Hessian of the Lagrangian has 13 elements on the diagonal,
+    0 elements below the diagonal, and 13 nonlinear variables.
+ 
+    The pre-triangular part of the model has 26 constraints and 46 variables.
+    The post-triangular part of the model has 4 constraints and variables.
+ 
+    Preprocessed model has 16 constraints and 34 variables
+    with 43 Jacobian elements, 0 of which are nonlinear.
+ 
+ ** Optimal solution. Reduced gradient less than tolerance.
+ 
+ 
+ CONOPT time Total                            0.002 seconds
+   of which: Function evaluations             0.000 =  0.0%
+             1st Derivative evaluations       0.000 =  0.0%
+             2nd Derivative evaluations       0.000 =  0.0%
+             Directional 2nd Deriv(Hess)      0.000 =  0.0%
+             Interval derivative evals        0.000 =  0.0%
+ 
+
+
+**** REPORT SUMMARY :        0     NONOPT
+                             0 INFEASIBLE
+                             0  UNBOUNDED
+                             0     ERRORS
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 21:10:46 Page 24
+PROMAT-IRRIG, version didactique : construire pas a pas un modele de programmation mathematique agricole
+Range Statistics    SOLVE promat Using NLP From line 517
+
+
+RANGE STATISTICS (ABSOLUTE NON-ZERO FINITE VALUES)
+
+RHS       [min, max] : [ 2.680E-02, 1.000E+09] - Zero values observed as well
+Bound     [min, max] : [ 2.000E-01, 2.849E+01] - Zero values observed as well
+Matrix    [min, max] : [ 2.400E-01, 1.456E+04]
+
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 21:10:46 Page 25
+PROMAT-IRRIG, version didactique : construire pas a pas un modele de programmation mathematique agricole
+Model Statistics    SOLVE promat Using NLP From line 517
+
+
+LOOPS                                    u   base
+                                        sc   P1
+
+
+MODEL STATISTICS
+
+BLOCKS OF EQUATIONS           8     SINGLE EQUATIONS           46
+BLOCKS OF VARIABLES           4     SINGLE VARIABLES           84
+NON ZERO ELEMENTS           253     NON LINEAR N-Z             13
+CODE LENGTH                  96     CONSTANT POOL              44
+
+
+GENERATION TIME      =        0.000 SECONDS      5 MB  55.2.0 1e514efe WEX-WEI
+               L O O P S                  u base
+                                         sc P1
+
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 21:10:46 Page 26
+PROMAT-IRRIG, version didactique : construire pas a pas un modele de programmation mathematique agricole
+Solution Report     SOLVE promat Using NLP From line 517
+
+
+               S O L V E      S U M M A R Y
+
+     MODEL   promat              OBJECTIVE  Z
+     TYPE    NLP                 DIRECTION  MAXIMIZE
+     SOLVER  CONOPT              FROM LINE  517
+
+**** SOLVER STATUS     1 Normal Completion
+**** MODEL STATUS      2 Locally Optimal
+**** OBJECTIVE VALUE           163561.5497
+
+ RESOURCE USAGE, LIMIT          0.016 10000000000.000
+ ITERATION COUNT, LIMIT         4    2147483647
+ EVALUATION ERRORS              0             0
+--- *** This solver runs with a demo license. No commercial use.
+ 
+ 
+    C O N O P T   version 4.39.4
+    Copyright (C) GAMS Software GmbH
+                  GAMS Development Corporation
+ 
+    Will use up to 4 threads.
+ 
+ 
+    The user model has 46 constraints and 84 variables
+    with 253 Jacobian elements, 13 of which are nonlinear.
+    The Hessian of the Lagrangian has 13 elements on the diagonal,
+    0 elements below the diagonal, and 13 nonlinear variables.
+ 
+    The pre-triangular part of the model has 21 constraints and 34 variables.
+    The post-triangular part of the model has 4 constraints and variables.
+ 
+    Preprocessed model has 21 constraints and 46 variables
+    with 58 Jacobian elements, 0 of which are nonlinear.
+ 
+ ** Optimal solution. Reduced gradient less than tolerance.
+ 
+ 
+ CONOPT time Total                            0.009 seconds
+   of which: Function evaluations             0.000 =  0.0%
+             1st Derivative evaluations       0.000 =  0.0%
+             2nd Derivative evaluations       0.000 =  0.0%
+             Directional 2nd Deriv(Hess)      0.000 =  0.0%
+             Interval derivative evals        0.000 =  0.0%
+ 
+
+
+**** REPORT SUMMARY :        0     NONOPT
+                             0 INFEASIBLE
+                             0  UNBOUNDED
+                             0     ERRORS
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 21:10:46 Page 27
+PROMAT-IRRIG, version didactique : construire pas a pas un modele de programmation mathematique agricole
+Range Statistics    SOLVE promat Using NLP From line 517
+
+
+RANGE STATISTICS (ABSOLUTE NON-ZERO FINITE VALUES)
+
+RHS       [min, max] : [ 2.680E-02, 1.000E+09] - Zero values observed as well
+Bound     [min, max] : [ 2.000E-01, 2.849E+01] - Zero values observed as well
+Matrix    [min, max] : [ 2.400E-01, 1.456E+04]
+
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 21:10:46 Page 28
+PROMAT-IRRIG, version didactique : construire pas a pas un modele de programmation mathematique agricole
+Model Statistics    SOLVE promat Using NLP From line 517
+
+
+LOOPS                                    u   base
+                                        sc   CN
+
+
+MODEL STATISTICS
+
+BLOCKS OF EQUATIONS           8     SINGLE EQUATIONS           46
+BLOCKS OF VARIABLES           4     SINGLE VARIABLES           84
+NON ZERO ELEMENTS           253     NON LINEAR N-Z             13
+CODE LENGTH                  96     CONSTANT POOL              44
+
+
+GENERATION TIME      =        0.000 SECONDS      5 MB  55.2.0 1e514efe WEX-WEI
+               L O O P S                  u base
+                                         sc CN
+
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 21:10:46 Page 29
+PROMAT-IRRIG, version didactique : construire pas a pas un modele de programmation mathematique agricole
+Solution Report     SOLVE promat Using NLP From line 517
+
+
+               S O L V E      S U M M A R Y
+
+     MODEL   promat              OBJECTIVE  Z
+     TYPE    NLP                 DIRECTION  MAXIMIZE
+     SOLVER  CONOPT              FROM LINE  517
+
+**** SOLVER STATUS     1 Normal Completion
+**** MODEL STATUS      2 Locally Optimal
+**** OBJECTIVE VALUE           164086.0291
+
+ RESOURCE USAGE, LIMIT          0.016 10000000000.000
+ ITERATION COUNT, LIMIT         7    2147483647
+ EVALUATION ERRORS              0             0
+--- *** This solver runs with a demo license. No commercial use.
+ 
+ 
+    C O N O P T   version 4.39.4
+    Copyright (C) GAMS Software GmbH
+                  GAMS Development Corporation
+ 
+    Will use up to 4 threads.
+ 
+ 
+    The user model has 46 constraints and 84 variables
+    with 253 Jacobian elements, 13 of which are nonlinear.
+    The Hessian of the Lagrangian has 13 elements on the diagonal,
+    0 elements below the diagonal, and 13 nonlinear variables.
+ 
+    The pre-triangular part of the model has 17 constraints and 25 variables.
+    The post-triangular part of the model has 4 constraints and variables.
+ 
+    Preprocessed model has 25 constraints and 55 variables
+    with 70 Jacobian elements, 0 of which are nonlinear.
+ 
+ ** Optimal solution. Reduced gradient less than tolerance.
+ 
+ 
+ CONOPT time Total                            0.003 seconds
+   of which: Function evaluations             0.000 =  0.0%
+             1st Derivative evaluations       0.000 =  0.0%
+             2nd Derivative evaluations       0.000 =  0.0%
+             Directional 2nd Deriv(Hess)      0.001 = 33.3%
+             Interval derivative evals        0.000 =  0.0%
+ 
+
+
+**** REPORT SUMMARY :        0     NONOPT
+                             0 INFEASIBLE
+                             0  UNBOUNDED
+                             0     ERRORS
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 21:10:46 Page 30
+PROMAT-IRRIG, version didactique : construire pas a pas un modele de programmation mathematique agricole
+Range Statistics    SOLVE promat Using NLP From line 517
+
+
+RANGE STATISTICS (ABSOLUTE NON-ZERO FINITE VALUES)
+
+RHS       [min, max] : [ 2.680E-02, 1.000E+09] - Zero values observed as well
+Bound     [min, max] : [ 3.539E+00, 2.849E+01] - Zero values observed as well
+Matrix    [min, max] : [ 2.400E-01, 1.456E+04]
+
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 21:10:46 Page 31
+PROMAT-IRRIG, version didactique : construire pas a pas un modele de programmation mathematique agricole
+Model Statistics    SOLVE promat Using NLP From line 517
+
+
+LOOPS                                    u   base
+                                        sc   BF
+
+
+MODEL STATISTICS
+
+BLOCKS OF EQUATIONS           8     SINGLE EQUATIONS           46
+BLOCKS OF VARIABLES           4     SINGLE VARIABLES           84
+NON ZERO ELEMENTS           253     NON LINEAR N-Z             13
+CODE LENGTH                  96     CONSTANT POOL              44
+
+
+GENERATION TIME      =        0.000 SECONDS      5 MB  55.2.0 1e514efe WEX-WEI
+               L O O P S                  u base
+                                         sc BF
+
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 21:10:46 Page 32
+PROMAT-IRRIG, version didactique : construire pas a pas un modele de programmation mathematique agricole
+Solution Report     SOLVE promat Using NLP From line 517
+
+
+               S O L V E      S U M M A R Y
+
+     MODEL   promat              OBJECTIVE  Z
+     TYPE    NLP                 DIRECTION  MAXIMIZE
+     SOLVER  CONOPT              FROM LINE  517
+
+**** SOLVER STATUS     1 Normal Completion
+**** MODEL STATUS      2 Locally Optimal
+**** OBJECTIVE VALUE           164500.7450
+
+ RESOURCE USAGE, LIMIT          0.000 10000000000.000
+ ITERATION COUNT, LIMIT         5    2147483647
+ EVALUATION ERRORS              0             0
+--- *** This solver runs with a demo license. No commercial use.
+ 
+ 
+    C O N O P T   version 4.39.4
+    Copyright (C) GAMS Software GmbH
+                  GAMS Development Corporation
+ 
+    Will use up to 4 threads.
+ 
+ 
+    The user model has 46 constraints and 84 variables
+    with 253 Jacobian elements, 13 of which are nonlinear.
+    The Hessian of the Lagrangian has 13 elements on the diagonal,
+    0 elements below the diagonal, and 13 nonlinear variables.
+ 
+    The pre-triangular part of the model has 26 constraints and 46 variables.
+    The post-triangular part of the model has 4 constraints and variables.
+ 
+    Preprocessed model has 16 constraints and 34 variables
+    with 43 Jacobian elements, 0 of which are nonlinear.
+ 
+ ** Optimal solution. Reduced gradient less than tolerance.
+ 
+ 
+ CONOPT time Total                            0.001 seconds
+   of which: Function evaluations             0.000 =  0.0%
+             1st Derivative evaluations       0.000 =  0.0%
+             2nd Derivative evaluations       0.000 =  0.0%
+             Directional 2nd Deriv(Hess)      0.000 =  0.0%
+             Interval derivative evals        0.000 =  0.0%
+ 
+
+
+**** REPORT SUMMARY :        0     NONOPT
+                             0 INFEASIBLE
+                             0  UNBOUNDED
+                             0     ERRORS
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 21:10:46 Page 33
+PROMAT-IRRIG, version didactique : construire pas a pas un modele de programmation mathematique agricole
+Range Statistics    SOLVE promat Using NLP From line 517
+
+
+RANGE STATISTICS (ABSOLUTE NON-ZERO FINITE VALUES)
+
+RHS       [min, max] : [ 2.680E-02, 1.000E+09] - Zero values observed as well
+Bound     [min, max] : [ 3.471E-01, 2.849E+01] - Zero values observed as well
+Matrix    [min, max] : [ 2.400E-01, 1.456E+04]
+
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 21:10:46 Page 34
+PROMAT-IRRIG, version didactique : construire pas a pas un modele de programmation mathematique agricole
+Model Statistics    SOLVE promat Using NLP From line 517
+
+
+LOOPS                                    u   base
+                                        sc   IR
+
+
+MODEL STATISTICS
+
+BLOCKS OF EQUATIONS           8     SINGLE EQUATIONS           46
+BLOCKS OF VARIABLES           4     SINGLE VARIABLES           84
+NON ZERO ELEMENTS           253     NON LINEAR N-Z             13
+CODE LENGTH                  96     CONSTANT POOL              44
+
+
+GENERATION TIME      =        0.016 SECONDS      5 MB  55.2.0 1e514efe WEX-WEI
+               L O O P S                  u base
+                                         sc IR
+
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 21:10:46 Page 35
+PROMAT-IRRIG, version didactique : construire pas a pas un modele de programmation mathematique agricole
+Solution Report     SOLVE promat Using NLP From line 517
+
+
+               S O L V E      S U M M A R Y
+
+     MODEL   promat              OBJECTIVE  Z
+     TYPE    NLP                 DIRECTION  MAXIMIZE
+     SOLVER  CONOPT              FROM LINE  517
+
+**** SOLVER STATUS     1 Normal Completion
+**** MODEL STATUS      2 Locally Optimal
+**** OBJECTIVE VALUE           162815.0288
+
+ RESOURCE USAGE, LIMIT          0.000 10000000000.000
+ ITERATION COUNT, LIMIT         5    2147483647
+ EVALUATION ERRORS              0             0
+--- *** This solver runs with a demo license. No commercial use.
+ 
+ 
+    C O N O P T   version 4.39.4
+    Copyright (C) GAMS Software GmbH
+                  GAMS Development Corporation
+ 
+    Will use up to 4 threads.
+ 
+ 
+    The user model has 46 constraints and 84 variables
+    with 253 Jacobian elements, 13 of which are nonlinear.
+    The Hessian of the Lagrangian has 13 elements on the diagonal,
+    0 elements below the diagonal, and 13 nonlinear variables.
+ 
+    The pre-triangular part of the model has 21 constraints and 34 variables.
+    The post-triangular part of the model has 4 constraints and variables.
+ 
+    Preprocessed model has 21 constraints and 46 variables
+    with 58 Jacobian elements, 0 of which are nonlinear.
+ 
+ ** Optimal solution. Reduced gradient less than tolerance.
+ 
+ 
+ CONOPT time Total                            0.000 seconds
+   of which: Function evaluations             0.000 =  0.0%
+             1st Derivative evaluations       0.000 =  0.0%
+             2nd Derivative evaluations       0.000 =  0.0%
+             Directional 2nd Deriv(Hess)      0.000 =  0.0%
+             Interval derivative evals        0.000 =  0.0%
+ 
+
+
+**** REPORT SUMMARY :        0     NONOPT
+                             0 INFEASIBLE
+                             0  UNBOUNDED
+                             0     ERRORS
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 21:10:46 Page 36
+PROMAT-IRRIG, version didactique : construire pas a pas un modele de programmation mathematique agricole
+Range Statistics    SOLVE promat Using NLP From line 517
+
+
+RANGE STATISTICS (ABSOLUTE NON-ZERO FINITE VALUES)
+
+RHS       [min, max] : [ 2.680E-02, 3.032E+04] - Zero values observed as well
+Bound     [min, max] : [ 1.500E+00, 2.849E+01] - Zero values observed as well
+Matrix    [min, max] : [ 2.400E-01, 1.456E+04]
+
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 21:10:46 Page 37
+PROMAT-IRRIG, version didactique : construire pas a pas un modele de programmation mathematique agricole
+Model Statistics    SOLVE promat Using NLP From line 517
+
+
+LOOPS                                    u   base
+                                        sc   OPT
+
+
+MODEL STATISTICS
+
+BLOCKS OF EQUATIONS           8     SINGLE EQUATIONS           46
+BLOCKS OF VARIABLES           4     SINGLE VARIABLES           84
+NON ZERO ELEMENTS           253     NON LINEAR N-Z             13
+CODE LENGTH                  96     CONSTANT POOL              44
+
+
+GENERATION TIME      =        0.000 SECONDS      5 MB  55.2.0 1e514efe WEX-WEI
+               L O O P S                  u base
+                                         sc OPT
+
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 21:10:46 Page 38
+PROMAT-IRRIG, version didactique : construire pas a pas un modele de programmation mathematique agricole
+Solution Report     SOLVE promat Using NLP From line 517
+
+
+               S O L V E      S U M M A R Y
+
+     MODEL   promat              OBJECTIVE  Z
+     TYPE    NLP                 DIRECTION  MAXIMIZE
+     SOLVER  CONOPT              FROM LINE  517
+
+**** SOLVER STATUS     1 Normal Completion
+**** MODEL STATUS      2 Locally Optimal
+**** OBJECTIVE VALUE           164513.5163
+
+ RESOURCE USAGE, LIMIT          0.000 10000000000.000
+ ITERATION COUNT, LIMIT         5    2147483647
+ EVALUATION ERRORS              0             0
+--- *** This solver runs with a demo license. No commercial use.
+ 
+ 
+    C O N O P T   version 4.39.4
+    Copyright (C) GAMS Software GmbH
+                  GAMS Development Corporation
+ 
+    Will use up to 4 threads.
+ 
+ 
+    The user model has 46 constraints and 84 variables
+    with 253 Jacobian elements, 13 of which are nonlinear.
+    The Hessian of the Lagrangian has 13 elements on the diagonal,
+    0 elements below the diagonal, and 13 nonlinear variables.
+ 
+    The pre-triangular part of the model has 14 constraints and 22 variables.
+    The post-triangular part of the model has 4 constraints and variables.
+ 
+    Preprocessed model has 28 constraints and 58 variables
+    with 91 Jacobian elements, 0 of which are nonlinear.
+ 
+ ** Optimal solution. Reduced gradient less than tolerance.
+ 
+ 
+ CONOPT time Total                            0.004 seconds
+   of which: Function evaluations             0.000 =  0.0%
+             1st Derivative evaluations       0.000 =  0.0%
+             2nd Derivative evaluations       0.000 =  0.0%
+             Directional 2nd Deriv(Hess)      0.000 =  0.0%
+             Interval derivative evals        0.001 = 25.0%
+ 
+
+
+**** REPORT SUMMARY :        0     NONOPT
+                             0 INFEASIBLE
+                             0  UNBOUNDED
+                             0     ERRORS
+GAMS 55.2.0  1e514efe Dec 22, 2026          WEX-WEI x86 64bit/MS Windows - 12/31/26 21:10:46 Page 39
+PROMAT-IRRIG, version didactique : construire pas a pas un modele de programmation mathematique agricole
+E x e c u t i o n
+
+
+----    700 === ETAPE 2 : VERIFICATION DU CALIBRAGE (ecart maximal en %) ===
+
+----    700 PARAMETER resDev  ecart maximal au calibrage en reference (%)
+
+REF 6.21038E-14
+
+
+----    701 === ETAPE 3 : RESULTATS PAR SCENARIO (millions FCFA) ===
+
+----    701 PARAMETER tabSc  synthese des scenarios (reference des parametres)
+
+          BF_ha      IRR_ha      Invest    AvAnnuel       VAN_6      VAN_10      VAN_12     TRE_pct     RatioAC      CritAv    CritCout
+
+P1       6000.0      1200.0     30324.0      3154.2     -9740.1    -12357.1    -12991.0         0.4         0.7       -39.4       -28.3
+CN       6500.0      6000.0    101283.0      6276.9    -64863.6    -58196.8    -55063.1       -13.1         0.4      -152.4       -60.4
+BF      14156.9                 30324.0      3976.0     -2417.2     -7982.7     -9628.8         4.9         0.9        -7.8        -7.2
+IR                   2082.7     30324.0      2494.0    -15562.8    -15865.0    -15704.4        -4.7         0.6       -79.6       -44.3
+OPT     14156.9                 30324.0      3988.7     -2317.2     -7916.1     -9573.7         4.9         0.9        -7.4        -6.9
+
+
+----    701 PARAMETER tabHa  indicateurs par hectare amenage
+
+          InvHa      AvHaAn    VANfranc    CoutCrit
+
+P1        4.212       0.438      -0.321       0.619
+CN        8.103       0.502      -0.640       0.179
+BF        2.142       0.281      -0.080       0.907
+IR       14.560       1.197      -0.513       0.384
+OPT       2.142       0.282      -0.076       0.911
+
+
+----    702 === PRODUCTION (1000 t) ===
+
+----    702 PARAMETER tabProd  production esperee (1000 t)
+
+            riz        mais      sorgho        soja     legumes
+
+REF       173.9      1030.3       328.1       310.7         7.1
+P1        183.2      1031.3       328.1       310.7        27.9
+CN        184.0      1036.0       328.1       310.7        65.8
+BF        195.9      1030.3       328.1       310.7        33.3
+IR        173.9      1032.0       328.1       310.7        23.8
+OPT       195.9      1030.3       328.1       310.7        33.3
+
+
+----    702 PARAMETER tabDq  variation de production par rapport a REF (1000 t)
+
+            riz        mais      sorgho        soja     legumes
+
+P1         9.33        0.99 5.68434E-14 -5.6843E-14       20.78
+CN        10.11        5.64 1.20110E-10 -1.30876E-9       58.76
+BF        22.02                                           26.23
+IR                     1.72                               16.67
+OPT       22.02 1.59162E-12 1.70530E-13 -1.6485E-12       26.23
+
+
+----    702 PARAMETER tabSec  resultats en annee seche et variabilite
+
+         RizSec      RizNor      RevSec      RevEsp     PrixLeg      Emploi     Eau_Mm3    RizUsine   EmploisEq   dSurpCons   dSurpProd
+
+REF       154.2       177.4    232104.5    281858.3       237.0    136904.9        15.4
+P1        163.4       186.7    235753.8    285622.1       190.1    137995.0        28.7         5.8      4360.4      7524.4     -4370.3
+CN        164.2       187.5    236858.4    286259.7       104.4    139162.5        51.7         6.3      9030.4     23792.8    -17515.9
+BF        176.1       199.4    237119.6    287135.0       177.8    138810.4        34.1        13.7      7622.1      9661.4     -5685.5
+IR        154.2       177.4    234691.9    284411.3       199.4    137392.2        24.6                  1949.2      5958.7     -3464.7
+OPT       176.1       199.4    237132.3    287147.8       177.8    138810.4        34.1        13.7      7622.1      9661.4     -5672.7
+
+
+----    703 === ETAPE 4 : SENSIBILITE ===
+
+----    703 PARAMETER tabSens  sensibilite : VAN a 6 % (millions FCFA) et TRE (%)
+
+          VAN_P1      TRE_P1      VAN_BF      TRE_BF      VAN_IR      TRE_IR
+
+base     -9740.1         0.4     -2417.2         4.9    -15562.8        -4.7
+s1      -17403.0        -2.2    -10194.6         1.9    -23141.6        -7.0
+s2      -24299.7        -4.0    -17194.2 5.117992E-4    -29962.6        -8.5
+s3       -2077.1         4.5      5360.1         9.2     -7983.9        -1.3
+s4      -20588.6        -9.8    -19615.2        -7.4    -21592.9       -12.2
+s5         679.5         6.3     14028.6        11.6     -9747.9         0.1
+s6      -20166.8        -9.2    -15193.0        -3.1    -24112.0       -17.2
+s7      -12055.0        -1.2     -7879.2         1.9    -15562.8        -4.7
+s8      -15605.0        -4.2    -10286.7         0.5    -19787.7        -9.5
+s9      -10705.1        -1.4     -4867.9         3.4    -15355.2        -7.9
+s10     -13476.5        -2.3     -8948.5         1.3    -17233.0        -6.4
+s11     -10331.6 1.283377E-2     -3726.9         4.2    -15572.0        -4.7
+s12     -12611.8        -1.6     -7004.8         2.4    -17407.3        -6.6
+s13      -7697.9         1.7       845.1         6.4    -14251.1        -3.5
+s14     -12868.1        -1.8     -9162.7         1.2    -15562.8        -4.7
+s15      -8934.0         1.0     -1129.5         5.5    -15045.0        -4.2
+s16     -11840.1        -1.1     -5212.2         3.4    -17142.0        -6.3
+s17     -15914.7        -4.2    -10059.6         0.7    -20657.7       -10.3
+s18     -13776.1        -2.6    -11940.0        -0.6    -15562.8        -4.7
+
+
+----    704 === ETAPE 5 : MONTE-CARLO (500 tirages) ===
+
+----    704 PARAMETER tabMC  Monte-Carlo : VAN a 6 % (millions FCFA) et TRE (%)
+
+       Tirages      VANmoy      VANect      VANmin      VANmax    P_VANneg      TREmoy     P_TRE_6    P_TRE_12    Optimums
+
+P1       500.0    -18307.9      7464.0    -38803.1       618.9        99.8        -9.8        99.8       100.0       100.0
+BF       500.0    -13735.8      9977.8    -39919.7     10570.9        91.6        -6.3        91.6       100.0       100.0
+
+
+----    706 === ETAPE D : PRIX IMPLICITES (valeurs duales) ===
+
+----    706 PARAMETER resRente  prix implicite de la terre amenagee : valeur duale (1000 FCFA/ha)
+
+            bfa.hiv      bfa.cs     irr.hiv      irr.cs
+
+REF.MAR       202.5      1111.8       160.2
+REF.PLA       163.6      1111.8       112.2
+REF.CEN       177.0      1111.8       206.1      1558.4
+REF.KAR       164.7      1111.8       210.9      1558.4
+REF.SAV       177.0      1111.8       128.7
+P1 .MAR       202.5       748.8       160.2
+P1 .PLA       163.6       748.8       161.3      1092.6
+P1 .CEN       177.0       748.8       206.1      1092.6
+P1 .KAR       164.7       748.8       210.9      1092.6
+P1 .SAV       177.0       748.8       182.7      1092.6
+CN .MAR       202.5        90.7       217.1       241.7
+CN .PLA       163.6        86.6       161.3       241.7
+CN .CEN       177.0        86.6       206.1       241.7
+CN .KAR       164.7        86.6       210.9       241.7
+CN .SAV       177.0        86.6       182.7       241.7
+BF .MAR       202.5       652.9       160.2
+BF .PLA       163.6       652.9       112.2
+BF .CEN       177.0       652.9       206.1       970.3
+BF .KAR       164.7       652.9       210.9       970.3
+BF .SAV       177.0       652.9       128.7
+IR .MAR       202.5       821.0       160.2
+IR .PLA       163.6       821.0       161.3      1184.8
+IR .CEN       177.0       821.0       206.1      1184.8
+IR .KAR       164.7       821.0       210.9      1184.8
+IR .SAV       177.0       821.0       182.7      1184.8
+OPT.MAR       202.5       652.9       160.2
+OPT.PLA       163.6       652.9       161.3
+OPT.CEN       177.0       652.9       206.1       970.3
+OPT.KAR       164.7       652.9       210.9       970.3
+OPT.SAV       177.0       652.9       182.7
+
+
+----    706 PARAMETER resEau  prix implicite de l eau de contre-saison : valeur duale (FCFA/m3)
+
+            MAR         PLA         SAV
+
+REF       283.3       283.3       283.3
+P1        198.7
+BF        176.4       176.4       176.4
+IR        215.4
+OPT       176.4       176.4       176.4
+
+
+----    706 PARAMETER resTerre  prix implicite de la terre pluviale : valeur duale (1000 FCFA/ha)
+
+            MAR         PLA         CEN         KAR         SAV
+
+REF        68.4        41.6        63.1        65.4        51.9
+P1         68.4        41.6        63.1        65.4        51.9
+CN         68.4        41.6        63.1        65.4        51.9
+BF         68.4        41.6        63.1        65.4        51.9
+IR         68.4        41.6        63.1        65.4        51.9
+OPT        68.4        41.6        63.1        65.4        51.9
+
+
+----    706 PARAMETER resZ  surplus economique espere, hors couts d amenagement (millions FCFA)
+
+REF 161434.497,    P1  164588.650,    CN  167711.421,    BF  165410.465,    IR  163928.472,    OPT 165423.236
+
+
+----    707 === ETAPE E : FLUX ET DICHOTOMIE ===
+
+----    707 PARAMETER tabFlux  flux du jeu de reference (millions FCFA) ; facteur = 1/1,06^t
+
+             montee   avantages       couts         net     facteur   actualise
+
+P1 .y1                               6297.6     -6297.6         0.9     -5941.1
+P1 .y2                                                          0.9
+P1 .y3                              12013.2    -12013.2         0.8    -10086.5
+P1 .y4          0.2       788.5     12380.7    -11592.2         0.8     -9182.1
+P1 .y5          0.6      1971.3       735.0      1236.3         0.7       923.9
+P1 .y6          0.9      2759.9       735.0      2024.9         0.7      1427.5
+P1 .y7          1.0      3154.2       735.0      2419.2         0.7      1608.9
+P1 .y8          1.0      3154.2       735.0      2419.2         0.6      1517.8
+P1 .y9          1.0      3154.2       735.0      2419.2         0.6      1431.9
+P1 .y10         1.0      3154.2       735.0      2419.2         0.6      1350.8
+P1 .y11         1.0      3154.2       735.0      2419.2         0.5      1274.4
+P1 .y12         1.0      3154.2       735.0      2419.2         0.5      1202.2
+P1 .y13         1.0      3154.2      3735.0      -580.8         0.5      -272.3
+P1 .y14         1.0      3154.2      3735.0      -580.8         0.4      -256.9
+P1 .y15         1.0      3154.2       735.0      2419.2         0.4      1009.4
+P1 .y16         1.0      3154.2       735.0      2419.2         0.4       952.3
+P1 .y17         1.0      3154.2       735.0      2419.2         0.4       898.4
+P1 .y18         1.0      3154.2       735.0      2419.2         0.4       847.5
+P1 .y19         1.0      3154.2       735.0      2419.2         0.3       799.6
+P1 .y20         1.0      3154.2       735.0      2419.2         0.3       754.3
+CN .y1                              16072.0    -16072.0         0.9    -15162.3
+CN .y2                                                          0.9
+CN .y3                              17042.2    -17042.2         0.8    -14309.0
+CN .y4          0.1       627.7     17475.2    -16847.5         0.8    -13344.8
+CN .y5          0.2      1569.2     17908.2    -16338.9         0.7    -12209.4
+CN .y6          0.5      2824.6     18341.1    -15516.5         0.7    -10938.5
+CN .y7          0.7      4080.0     18774.1    -14694.1         0.7     -9772.4
+CN .y8          0.9      5335.4      2164.9      3170.5         0.6      1989.2
+CN .y9          1.0      5963.1      2164.9      3798.2         0.6      2248.1
+CN .y10         1.0      6276.9      2164.9      4112.0         0.6      2296.1
+CN .y11         1.0      6276.9      2164.9      4112.0         0.5      2166.2
+CN .y12         1.0      6276.9      2164.9      4112.0         0.5      2043.6
+CN .y13         1.0      6276.9      8164.9     -1888.0         0.5      -885.2
+CN .y14         1.0      6276.9      8164.9     -1888.0         0.4      -835.0
+CN .y15         1.0      6276.9      8164.9     -1888.0         0.4      -787.8
+CN .y16         1.0      6276.9      8164.9     -1888.0         0.4      -743.2
+CN .y17         1.0      6276.9      8164.9     -1888.0         0.4      -701.1
+CN .y18         1.0      6276.9      2164.9      4112.0         0.4      1440.6
+CN .y19         1.0      6276.9      2164.9      4112.0         0.3      1359.1
+CN .y20         1.0      6276.9      2164.9      4112.0         0.3      1282.2
+BF .y1                               9286.9     -9286.9         0.9     -8761.2
+BF .y2                                                          0.9
+BF .y3                              10518.5    -10518.5         0.8     -8831.6
+BF .y4          0.2       994.0     10973.4     -9979.4         0.8     -7904.6
+BF .y5          0.6      2485.0       909.7      1575.3         0.7      1177.1
+BF .y6          0.9      3479.0       909.7      2569.3         0.7      1811.2
+BF .y7          1.0      3976.0       909.7      3066.2         0.7      2039.2
+BF .y8          1.0      3976.0       909.7      3066.2         0.6      1923.8
+BF .y9          1.0      3976.0       909.7      3066.2         0.6      1814.9
+BF .y10         1.0      3976.0       909.7      3066.2         0.6      1712.2
+BF .y11         1.0      3976.0       909.7      3066.2         0.5      1615.3
+BF .y12         1.0      3976.0       909.7      3066.2         0.5      1523.8
+BF .y13         1.0      3976.0       909.7      3066.2         0.5      1437.6
+BF .y14         1.0      3976.0       909.7      3066.2         0.4      1356.2
+BF .y15         1.0      3976.0       909.7      3066.2         0.4      1279.4
+BF .y16         1.0      3976.0       909.7      3066.2         0.4      1207.0
+BF .y17         1.0      3976.0       909.7      3066.2         0.4      1138.7
+BF .y18         1.0      3976.0       909.7      3066.2         0.4      1074.2
+BF .y19         1.0      3976.0       909.7      3066.2         0.3      1013.4
+BF .y20         1.0      3976.0       909.7      3066.2         0.3       956.1
+IR .y1                               4098.7     -4098.7         0.9     -3866.7
+IR .y2                                                          0.9
+IR .y3                              13112.6    -13112.6         0.8    -11009.6
+IR .y4          0.2       623.5     13415.9    -12792.4         0.8    -10132.8
+IR .y5          0.6      1558.7       606.5       952.3         0.7       711.6
+IR .y6          0.9      2182.2       606.5      1575.7         0.7      1110.8
+IR .y7          1.0      2494.0       606.5      1887.5         0.7      1255.3
+IR .y8          1.0      2494.0       606.5      1887.5         0.6      1184.2
+IR .y9          1.0      2494.0       606.5      1887.5         0.6      1117.2
+IR .y10         1.0      2494.0       606.5      1887.5         0.6      1054.0
+IR .y11         1.0      2494.0       606.5      1887.5         0.5       994.3
+IR .y12         1.0      2494.0       606.5      1887.5         0.5       938.0
+IR .y13         1.0      2494.0      5813.2     -3319.2         0.5     -1556.2
+IR .y14         1.0      2494.0      5813.2     -3319.2         0.4     -1468.1
+IR .y15         1.0      2494.0       606.5      1887.5         0.4       787.6
+IR .y16         1.0      2494.0       606.5      1887.5         0.4       743.0
+IR .y17         1.0      2494.0       606.5      1887.5         0.4       700.9
+IR .y18         1.0      2494.0       606.5      1887.5         0.4       661.3
+IR .y19         1.0      2494.0       606.5      1887.5         0.3       623.8
+IR .y20         1.0      2494.0       606.5      1887.5         0.3       588.5
+OPT.y1                               9286.9     -9286.9         0.9     -8761.2
+OPT.y2                                                          0.9
+OPT.y3                              10518.5    -10518.5         0.8     -8831.6
+OPT.y4          0.2       997.2     10973.4     -9976.2         0.8     -7902.1
+OPT.y5          0.6      2493.0       909.7      1583.2         0.7      1183.1
+OPT.y6          0.9      3490.1       909.7      2580.4         0.7      1819.1
+OPT.y7          1.0      3988.7       909.7      3079.0         0.7      2047.7
+OPT.y8          1.0      3988.7       909.7      3079.0         0.6      1931.8
+OPT.y9          1.0      3988.7       909.7      3079.0         0.6      1822.5
+OPT.y10         1.0      3988.7       909.7      3079.0         0.6      1719.3
+OPT.y11         1.0      3988.7       909.7      3079.0         0.5      1622.0
+OPT.y12         1.0      3988.7       909.7      3079.0         0.5      1530.2
+OPT.y13         1.0      3988.7       909.7      3079.0         0.5      1443.6
+OPT.y14         1.0      3988.7       909.7      3079.0         0.4      1361.9
+OPT.y15         1.0      3988.7       909.7      3079.0         0.4      1284.8
+OPT.y16         1.0      3988.7       909.7      3079.0         0.4      1212.0
+OPT.y17         1.0      3988.7       909.7      3079.0         0.4      1143.4
+OPT.y18         1.0      3988.7       909.7      3079.0         0.4      1078.7
+OPT.y19         1.0      3988.7       909.7      3079.0         0.3      1017.7
+OPT.y20         1.0      3988.7       909.7      3079.0         0.3       960.1
+
+
+----    707 PARAMETER trace  dichotomie du taux de rentabilite de P1 : quinze premieres iterations (taux en %, VAN en millions FCFA)
+
+             bas        haut      milieu         VAN
+
+it1      -90.000     200.000      55.000   -8713.155
+it2      -90.000      55.000     -17.500  478804.842
+it3      -17.500      55.000      18.750  -13466.689
+it4      -17.500      18.750       0.625    -577.295
+it5      -17.500       0.625      -8.437   65084.770
+it6       -8.437       0.625      -3.906   18864.879
+it7       -3.906       0.625      -1.641    7102.227
+it8       -1.641       0.625      -0.508    2855.903
+it9       -0.508       0.625       0.059    1048.180
+it10       0.059       0.625       0.342     213.849
+it11       0.342       0.625       0.483    -186.980
+it12       0.342       0.483       0.413      12.103
+it13       0.413       0.483       0.448     -87.770
+it14       0.413       0.448       0.430     -37.916
+it15       0.413       0.430       0.421     -12.928
+
+
+
+USER: GAMS Demo, for EULA and demo limitations see   G261118+0003Cc-GEN
+      https://www.gams.com/latest/docs/UG%5FLicense.html         DC0000
+
+
+**** FILE SUMMARY
+
+Input      D:\GAMS\Projets\PM_didacticiel\pm_didactique.gms
+Output     D:\GAMS\Projets\PM_didacticiel\pm_didactique.lst

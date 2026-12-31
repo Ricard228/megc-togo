@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Construire un modèle de programmation mathématique agricole : le modèle PROMAT-IRRIG (Togo)</title>
+<meta name="author" content="Kossi Nevame AGBENU">
+<meta name="description" content="Didacticiel, vidéo animée, présentation et programme GAMS : construire un modèle de programmation mathématique agricole, calibré par programmation mathématique positive (PROMAT-IRRIG, Togo).">
+<style>
+  :root { --nuit:#0B3C49; --eau:#0F6E6A; --clair:#E6F2F1; --or:#E8A33D; --terre:#C8553D; --encre:#1E2A2E; --gris:#5B6B70; --pale:#B9C4C5; --fond:#FBFCFC; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: Calibri, "Segoe UI", system-ui, sans-serif; color:var(--encre); background:var(--fond); line-height:1.5; }
+  header { background:var(--nuit); color:#fff; padding:2.2rem 1.2rem 1.8rem; }
+  header .in, main { max-width:1080px; margin:0 auto; }
+  h1 { font-family:"Book Antiqua", Palatino, Georgia, serif; font-size:clamp(1.5rem, 3.4vw, 2.3rem); line-height:1.2; margin:0 0 .6rem; text-wrap:balance; }
+  header p { margin:0; color:#D5E3E4; max-width:60rem; }
+  header p.auteur { margin-top:.7rem; color:var(--or); font-weight:700; font-size:1.15rem; font-family:"Book Antiqua", Palatino, Georgia, serif; }
+  .pastilles { display:flex; flex-wrap:wrap; gap:.5rem; margin-top:1.1rem; }
+  .pastilles span { border-radius:.5rem; padding:.3rem .8rem; font-weight:700; font-size:.95rem; }
+  .p1 { background:var(--eau); } .p2 { background:var(--or); color:var(--encre); } .p3 { background:#fff; color:var(--nuit); }
+  main { padding:1.4rem 1.2rem 3rem; }
+  h2 { font-family:"Book Antiqua", Palatino, Georgia, serif; color:var(--nuit); font-size:1.45rem; margin:2rem 0 .7rem; }
+  .lecteur { display:grid; grid-template-columns: minmax(0, 1fr) 17rem; gap:1rem; align-items:start; }
+  video { width:100%; aspect-ratio:16/9; background:#000; border-radius:.6rem; display:block; }
+  .chapitres { background:#fff; border:1px solid #DDE3E3; border-radius:.6rem; padding:.5rem; max-height:31rem; overflow:auto; }
+  .chapitres h3 { margin:.3rem .5rem .4rem; font-size:.95rem; color:var(--gris); font-weight:700; text-transform:uppercase; letter-spacing:.04em; }
+  .chapitres button { display:flex; gap:.6rem; width:100%; text-align:left; background:none; border:0; border-radius:.4rem; padding:.42rem .5rem; font:inherit; color:inherit; cursor:pointer; }
+  .chapitres button:hover, .chapitres button:focus-visible { background:var(--clair); outline:none; }
+  .chapitres button.actif { background:var(--clair); font-weight:700; color:var(--eau); }
+  .chapitres time { color:var(--gris); font-variant-numeric:tabular-nums; min-width:2.9rem; }
+  .note { color:var(--gris); font-size:.95rem; margin:.6rem 0 0; }
+  .cartes { display:grid; grid-template-columns:repeat(auto-fit, minmax(15.5rem, 1fr)); gap:.9rem; }
+  .carte { background:#fff; border:1px solid #DDE3E3; border-radius:.6rem; padding:1rem 1.1rem; display:flex; flex-direction:column; }
+  .carte h3 { margin:0 0 .3rem; font-size:1.1rem; color:var(--eau); }
+  .carte p { margin:0 0 .8rem; color:var(--gris); font-size:.96rem; flex:1; }
+  .liens { display:flex; flex-wrap:wrap; gap:.45rem; }
+  a.b { display:inline-block; text-decoration:none; border-radius:.45rem; padding:.38rem .8rem; font-weight:700; font-size:.95rem; background:var(--nuit); color:#fff; }
+  a.b.sec { background:var(--clair); color:var(--nuit); }
+  a.b:hover, a.b:focus-visible { filter:brightness(1.12); outline:2px solid var(--or); outline-offset:2px; }
+  ul.etapes { columns:2; column-gap:2rem; padding-left:1.2rem; margin:.3rem 0; }
+  ul.etapes li { break-inside:avoid; margin-bottom:.25rem; }
+  footer { color:var(--gris); font-size:.9rem; border-top:1px solid #DDE3E3; margin-top:2.4rem; padding-top:1rem; }
+  nav.serie { background:#072C36; }
+  nav.serie .in { max-width:1080px; margin:0 auto; display:flex; flex-wrap:wrap; gap:.3rem; padding:.45rem 1.2rem; }
+  nav.serie a { color:#D5E3E4; text-decoration:none; font-weight:700; font-size:.95rem; padding:.3rem .75rem; border-radius:.45rem; }
+  nav.serie a:hover, nav.serie a:focus-visible { background:#0F4A59; outline:none; }
+  nav.serie a.ici { background:var(--or); color:var(--encre); }
+  @media (max-width:820px) { .lecteur { grid-template-columns:1fr; } .chapitres { max-height:16rem; } ul.etapes { columns:1; } }
+</style>
+</head>
+<body>
+<nav class="serie" aria-label="Les trois didacticiels"><div class="in"><a href="../">Équilibre général (MEGC)</a><a href="../pm/" class="ici" aria-current="page">Programmation mathématique</a><a href="../ep/">Équilibre partiel</a></div></nav>
+<header><div class="in">
+  <h1>Construire un modèle de programmation mathématique agricole</h1>
+  <p>Didacticiel pas à pas sur un cas réel : le modèle PROMAT-IRRIG et l’irrigation au Togo, des données au taux de rentabilité, écrit dans GAMS.</p>
+  <p class="auteur">Kossi Nevame AGBENU</p>
+  <div class="pastilles"><span class="p1">5 régions, 5 cultures</span><span class="p2">6 scénarios</span><span class="p3">1 582 résolutions</span></div>
+</div></header>
+<main>
+  <h2>La vidéo (21 minutes)</h2>
+  <div class="lecteur">
+    <div>
+      <video id="v" controls preload="metadata" playsinline poster="Video_et_presentation/apercu.jpg">
+        <source src="Video_et_presentation/Video_PM.mp4" type="video/mp4">
+        Votre navigateur ne lit pas cette vidéo : <a href="Video_et_presentation/Video_PM.mp4">téléchargez-la</a>.
+      </video>
+      <p class="note">Trois guides accompagnent la vidéo : Awa l’économiste, Koffi l’agriculteur et le robot solveur. Cinq séquences montrent l’exécution réelle dans GAMS Studio. Le <a href="Video_et_presentation/Texte_du_commentaire.txt">texte du commentaire</a> est disponible.</p>
+    </div>
+    <nav class="chapitres" aria-label="Chapitres de la vidéo"><h3>Chapitres</h3><div id="chap"></div></nav>
+  </div>
+
+  <h2>Les documents</h2>
+  <div class="cartes">
+    <div class="carte"><h3>Le didacticiel</h3><p>53 pages, 14 chapitres, 42 équations, 41 tableaux, 24 figures. Chaque notion : l’idée, la formule, les symboles et leur nom dans GAMS, un exemple chiffré.</p>
+      <div class="liens"><a class="b" href="Didacticiel/Didacticiel_PM.pdf">Lire le PDF</a><a class="b sec" href="Didacticiel/Didacticiel_PM.docx">Word</a></div></div>
+    <div class="carte"><h3>Le classeur Excel</h3><p>Les données, les marges, un mini-exemple, le calibrage, la demande de légumes, les flux, la valeur actuelle nette et le taux de rentabilité, en 1 966 formules comparées à GAMS.</p>
+      <div class="liens"><a class="b" href="Didacticiel/Calculs_PM.xlsx">Télécharger le classeur</a></div></div>
+    <div class="carte"><h3>La présentation PowerPoint</h3><p>31 diapositives animées. Version commentée (elle défile seule, avec la voix) ou version à présenter au clic, le commentaire dans les notes.</p>
+      <div class="liens"><a class="b" href="Video_et_presentation/Presentation_PM_commentee.pptx">Commentée</a><a class="b sec" href="Video_et_presentation/Presentation_PM_a_presenter.pptx">À présenter</a></div></div>
+    <div class="carte"><h3>Le programme GAMS</h3><p>Le modèle de l’article, inchangé, plus cinq étapes pédagogiques ; le listing et le fichier de résultats de l’exécution de référence.</p>
+      <div class="liens"><a class="b" href="Programme_GAMS/pm_didactique.gms">pm_didactique.gms</a><a class="b sec" href="Programme_GAMS/pm_didactique.lst">listing</a><a class="b sec" href="Programme_GAMS/pm_didactique.gdx">GDX</a></div></div>
+  </div>
+
+  <h2>Les étapes</h2>
+  <ul class="etapes">
+    <li>1. Poser le problème : variables, objectif, contraintes</li><li>2. Rassembler les données, avec leur source et leur statut</li><li>3. Calculer la marge par hectare</li><li>4. Essayer le modèle linéaire naïf</li><li>5. Calibrer : valeurs duales, coût caché</li><li>6. Vérifier que la référence est reproduite</li><li>7. Écrire le modèle de simulation</li><li>8. Résoudre dans GAMS</li><li>9. Simuler les scénarios</li><li>10. Lire les prix implicites</li><li>11. Chiffrer coûts et avantages : valeur actuelle nette, taux de rentabilité</li><li>12. Tester la solidité : sensibilité, Monte-Carlo</li>
+  </ul>
+
+  <h2>À savoir</h2>
+  <p>Résultats à retrouver : taux de rentabilité de 0,4 % pour la phase 1, de 4,9 % pour le scénario tout en bas-fonds, de −4,7 % pour le tout-irrigation ; seuil de 6 %. Chaque donnée porte un statut (lue dans la source, source secondaire, dérivée, hypothèse) ; les hypothèses sont signalées et testées. L’exercice sur le prix du maïs montre une limite connue du calibrage standard : la réaction de l’offre y est très forte. Pour exécuter le modèle : ouvrir <code>pm_didactique.gms</code> dans GAMS Studio, puis F9 ; la licence de démonstration suffit.</p>
+  <footer>© 2026 Kossi Nevame AGBENU. Didacticiel du 31 décembre 2026. Vidéo en 1080p, allégée pour la lecture en ligne.</footer>
+</main>
+<script>
+  const CHAP = [[0, "Introduction"], [29, "Vue d’ensemble : guides, question, idée"], [139, "Les données"], [277, "La marge par hectare"], [331, "Le calibrage"], [544, "Le modèle de simulation"], [652, "Dans GAMS Studio"], [802, "Exercice : le prix du maïs"], [853, "Les scénarios et leurs résultats"], [932, "Les prix implicites"], [1027, "L’analyse coûts-avantages"], [1189, "Sensibilité et Monte-Carlo"], [1234, "Cinq idées à retenir"]];
+  const v = document.getElementById("v"), boite = document.getElementById("chap");
+  const mmss = s => Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+  CHAP.forEach(([t, nom]) => { const b = document.createElement("button"); b.type = "button"; b.dataset.t = t;
+    b.innerHTML = "<time>" + mmss(t) + "</time><span></span>"; b.lastChild.textContent = nom;
+    b.addEventListener("click", () => { v.currentTime = t; v.play(); }); boite.appendChild(b); });
+  v.addEventListener("timeupdate", () => { let k = 0; CHAP.forEach(([t], i) => { if (v.currentTime >= t - 0.5) k = i; });
+    [...boite.children].forEach((b, i) => b.classList.toggle("actif", i === k)); });
+  const t0 = Number(new URLSearchParams(location.search).get("t")); if (t0 > 0) v.addEventListener("loadedmetadata", () => { v.currentTime = t0; }, { once: true });
+</script>
+</body>
+</html>

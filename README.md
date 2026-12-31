@@ -1,12 +1,18 @@
-# Construire un MEGC à partir d’une MCS : le cas du Togo
+# Trois didacticiels de modélisation économique : le cas du Togo
 
-Didacticiel pas à pas pour construire un modèle d’équilibre général calculable (MEGC) à partir d’une matrice de comptabilité sociale (MCS), sur un cas réel : la matrice du Togo pour 2022 (35 comptes) et le modèle MEGC-PROMAT (317 équations), écrit dans GAMS.
+Trois didacticiels pas à pas, chacun avec un document, un classeur Excel, un programme GAMS exécuté, une vidéo animée et une présentation PowerPoint. Ils s’appuient sur trois modèles réels qui évaluent les actions d’irrigation du Programme de modernisation de l’agriculture au Togo (ProMAT).
 
 **Auteur : Kossi Nevame AGBENU**
 
-**Page du didacticiel, avec la vidéo lisible dans le navigateur : https://ricard228.github.io/megc-togo/**
+| Didacticiel | Page avec la vidéo lisible dans le navigateur | Dossier |
+|---|---|---|
+| Construire un modèle d’équilibre général calculable (MEGC) à partir d’une matrice de comptabilité sociale | https://ricard228.github.io/megc-togo/ | racine du dépôt |
+| Construire un modèle de programmation mathématique agricole (modèle PROMAT-IRRIG) | https://ricard228.github.io/megc-togo/pm/ | [`pm/`](pm/) |
+| Construire un modèle d’équilibre partiel multi-marchés (modèle PROMAT-EP) | https://ricard228.github.io/megc-togo/ep/ | [`ep/`](ep/) |
 
-## Contenu
+## 1. Équilibre général : construire un MEGC à partir d’une MCS
+
+La matrice du Togo pour 2022 (35 comptes) et le modèle MEGC-PROMAT (317 équations), écrit dans GAMS.
 
 | Dossier | Fichier | Description |
 |---|---|---|
@@ -20,27 +26,47 @@ Didacticiel pas à pas pour construire un modèle d’équilibre général calcu
 | | [mcs_togo.inc](Programme_GAMS/mcs_togo.inc), [chocs_promat.inc](Programme_GAMS/chocs_promat.inc) | La matrice et les chocs du programme d’irrigation, lus par le programme |
 | | [megc_didactique.lst](Programme_GAMS/megc_didactique.lst), [.gdx](Programme_GAMS/megc_didactique.gdx) | Le listing et les résultats de l’exécution de référence |
 
-## Les dix étapes
+Les dix étapes : définir les comptes ; lire la matrice et vérifier son équilibre ; standardiser ; choisir les élasticités ; calibrer ; écrire les équations ; boucler le modèle ; simuler un choc ; contrôler (matrice reproduite, loi de Walras, homogénéité) ; interpréter et chiffrer la rentabilité.
 
-1. Définir les comptes de la matrice
-2. Lire la matrice et vérifier son équilibre
-3. Standardiser : prix égaux à 1, volumes, taux, coefficients
-4. Choisir les élasticités
-5. Calibrer les paramètres
-6. Écrire les équations
-7. Boucler le modèle
-8. Simuler un choc
-9. Contrôler : matrice reproduite, loi de Walras, homogénéité
-10. Interpréter les résultats et chiffrer la rentabilité
+Pour exécuter : placer `megc_didactique.gms`, `mcs_togo.inc` et `chocs_promat.inc` dans un même dossier, ouvrir le premier dans GAMS Studio, puis F9.
 
-## Exécuter le modèle
+## 2. Programmation mathématique : le modèle PROMAT-IRRIG
 
-Placer les trois fichiers `megc_didactique.gms`, `mcs_togo.inc` et `chocs_promat.inc` dans un même dossier, ouvrir le premier dans GAMS Studio, puis appuyer sur F9. L’exécution dure quelques secondes ; la licence de démonstration de GAMS suffit.
+Cinq régions, cinq cultures, quatre systèmes de production, six scénarios. Les marges par hectare, le modèle linéaire naïf, le calibrage par programmation mathématique positive, les prix implicites, la valeur actuelle nette et le taux de rentabilité.
 
-Le programme fait huit résolutions : la référence, le test d’homogénéité, trois exercices (droit de douane du riz supprimé ; prix mondial des produits de rente + 20 % ; productivité vivrière + 5 %) et trois simulations du programme d’irrigation. Il s’arrête si la matrice n’est pas équilibrée ou si un test de validation échoue.
+| Dossier | Fichier | Description |
+|---|---|---|
+| `pm/Didacticiel/` | [Didacticiel_PM.pdf](pm/Didacticiel/Didacticiel_PM.pdf), [.docx](pm/Didacticiel/Didacticiel_PM.docx) | Le didacticiel : 53 pages, 14 chapitres, 42 équations, 41 tableaux, 24 figures |
+| | [Calculs_PM.xlsx](pm/Didacticiel/Calculs_PM.xlsx) | Les marges, le calibrage, la demande de légumes, les flux et le taux de rentabilité, en formules comparées à GAMS |
+| `pm/Video_et_presentation/` | [Video_PM.mp4](pm/Video_et_presentation/Video_PM.mp4) | La vidéo animée (21 minutes, 1080p, version allégée pour le web) |
+| | [Presentation_PM_commentee.pptx](pm/Video_et_presentation/Presentation_PM_commentee.pptx), [à présenter](pm/Video_et_presentation/Presentation_PM_a_presenter.pptx) | Le PowerPoint animé, avec ou sans la voix |
+| | [Texte_du_commentaire.txt](pm/Video_et_presentation/Texte_du_commentaire.txt) | Le texte dit dans la vidéo |
+| `pm/Programme_GAMS/` | [pm_didactique.gms](pm/Programme_GAMS/pm_didactique.gms) | Le modèle de l’article, inchangé, plus cinq étapes pédagogiques |
+| | [pm_didactique.lst](pm/Programme_GAMS/pm_didactique.lst), [.gdx](pm/Programme_GAMS/pm_didactique.gdx) | Le listing et les résultats de l’exécution de référence |
+
+Pour exécuter : ouvrir `pm_didactique.gms` dans GAMS Studio, puis F9 (environ 40 secondes, 1 582 résolutions).
+
+## 3. Équilibre partiel : le modèle PROMAT-EP
+
+Six produits vivriers, trois états du climat, vingt années, cinq scénarios, un problème de complémentarité de 821 équations résolu par PATH. Le mini-modèle à un marché, les élasticités et les pentes, le calibrage, le bien-être par agent.
+
+| Dossier | Fichier | Description |
+|---|---|---|
+| `ep/Didacticiel/` | [Didacticiel_EP.pdf](ep/Didacticiel/Didacticiel_EP.pdf), [.docx](ep/Didacticiel/Didacticiel_EP.docx) | Le didacticiel : 58 pages, 13 chapitres, 46 équations, 48 tableaux, 21 figures |
+| | [Calculs_EP.xlsx](ep/Didacticiel/Calculs_EP.xlsx) | Le mini-modèle, les pentes, le calibrage, les marchés, le bien-être et les flux, en formules comparées à GAMS |
+| `ep/Video_et_presentation/` | [Video_EP.mp4](ep/Video_et_presentation/Video_EP.mp4) | La vidéo animée (21 minutes, 1080p, version allégée pour le web) |
+| | [Presentation_EP_commentee.pptx](ep/Video_et_presentation/Presentation_EP_commentee.pptx), [à présenter](ep/Video_et_presentation/Presentation_EP_a_presenter.pptx) | Le PowerPoint animé, avec ou sans la voix |
+| | [Texte_du_commentaire.txt](ep/Video_et_presentation/Texte_du_commentaire.txt) | Le texte dit dans la vidéo |
+| `ep/Programme_GAMS/` | [ep_didactique.gms](ep/Programme_GAMS/ep_didactique.gms) | Le modèle de l’article, inchangé, plus quatre étapes pédagogiques |
+| | [ep_didactique.lst](ep/Programme_GAMS/ep_didactique.lst), [.gdx](ep/Programme_GAMS/ep_didactique.gdx) | Le listing et les résultats de l’exécution de référence |
+
+Pour exécuter : ouvrir `ep_didactique.gms` dans GAMS Studio, puis F9 (environ 1 minute 15 : 524 calibrages et 1 597 équilibres).
 
 ## À savoir
 
-- La matrice a été construite pour 2022. Ses agrégats reproduisent les comptes nationaux (série INSEED base 2016), la balance des paiements (BCEAO) et les recettes fiscales (OCDE). Une partie de sa structure interne repose sur des clés de répartition qui sont des hypothèses : le chapitre 4 du didacticiel dit ce qui est vérifié et ce qui ne l’est pas.
-- Les exercices 1 à 3 sont des simulations d’apprentissage, pas des recommandations de politique économique.
-- La vidéo utilise une voix de synthèse.
+- La licence de démonstration de GAMS suffit pour les trois programmes.
+- Les données portent un statut : lue dans la source primaire, source secondaire, dérivée par calcul, ou hypothèse. Les hypothèses sont signalées dans chaque didacticiel et testées en analyse de sensibilité.
+- La matrice de comptabilité sociale a été construite pour 2022 : ses agrégats reproduisent les comptes nationaux, la balance des paiements et les recettes fiscales, mais une partie de sa structure interne repose sur des hypothèses (chapitre 4 du didacticiel MEGC).
+- Les trois modèles donnent le même classement des scénarios : aucun n’atteint le seuil de rentabilité de 6 %, et le scénario tout en bas-fonds s’en approche le plus.
+- Les exercices sont des simulations d’apprentissage, pas des recommandations de politique économique.
+- Les vidéos utilisent une voix de synthèse.
