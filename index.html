@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Construire un MEGC à partir d’une MCS : le cas du Togo</title>
+<meta name="author" content="Kossi Nevame AGBENU">
 <meta name="description" content="Didacticiel, vidéo animée, présentation et programme GAMS : construire un modèle d’équilibre général calculable à partir d’une matrice de comptabilité sociale (Togo, 2022).">
 <style>
   :root { --nuit:#0B3C49; --eau:#0F6E6A; --clair:#E6F2F1; --or:#E8A33D; --terre:#C8553D; --encre:#1E2A2E; --gris:#5B6B70; --pale:#B9C4C5; --fond:#FBFCFC; }
@@ -13,6 +14,7 @@
   header .in, main { max-width:1080px; margin:0 auto; }
   h1 { font-family:"Book Antiqua", Palatino, Georgia, serif; font-size:clamp(1.5rem, 3.4vw, 2.3rem); line-height:1.2; margin:0 0 .6rem; text-wrap:balance; }
   header p { margin:0; color:#D5E3E4; max-width:60rem; }
+  header p.auteur { margin-top:.7rem; color:var(--or); font-weight:700; font-size:1.15rem; font-family:"Book Antiqua", Palatino, Georgia, serif; }
   .pastilles { display:flex; flex-wrap:wrap; gap:.5rem; margin-top:1.1rem; }
   .pastilles span { border-radius:.5rem; padding:.3rem .8rem; font-weight:700; font-size:.95rem; }
   .p1 { background:var(--eau); } .p2 { background:var(--or); color:var(--encre); } .p3 { background:#fff; color:var(--nuit); }
@@ -45,6 +47,7 @@
 <header><div class="in">
   <h1>Construire un modèle d’équilibre général calculable à partir d’une matrice de comptabilité sociale</h1>
   <p>Didacticiel pas à pas sur un cas réel : la matrice du Togo pour 2022 et le modèle MEGC-PROMAT, écrit dans GAMS.</p>
+  <p class="auteur">Kossi Nevame AGBENU</p>
   <div class="pastilles"><span class="p1">35 comptes</span><span class="p2">317 équations</span><span class="p3">6 simulations</span></div>
 </div></header>
 <main>
@@ -80,7 +83,7 @@
 
   <h2>À savoir</h2>
   <p>La matrice a été construite pour 2022 : ses agrégats reproduisent les comptes nationaux, la balance des paiements et les recettes fiscales, mais une partie de sa structure interne repose sur des hypothèses, détaillées au chapitre 4 du didacticiel. Les exercices 1 à 3 sont des simulations d’apprentissage, pas des recommandations de politique économique. Pour exécuter le modèle : ouvrir <code>megc_didactique.gms</code> dans GAMS Studio, puis F9 ; la licence de démonstration suffit.</p>
-  <footer>Didacticiel du 31 décembre 2026. Vidéo en 1080p, allégée pour la lecture en ligne.</footer>
+  <footer>© 2026 Kossi Nevame AGBENU. Didacticiel du 31 décembre 2026. Vidéo en 1080p, allégée pour la lecture en ligne.</footer>
 </main>
 <script>
   const CHAP = [[0,"Introduction"],[31,"Vue d’ensemble : guides, acteurs, circuit"],[213,"La matrice de comptabilité sociale"],[646,"Standardiser"],[763,"Les équations du modèle"],[1077,"Calibrer"],[1229,"Boucler le modèle"],[1322,"Dans GAMS Studio"],[1492,"Valider le modèle"],[1528,"Les résultats dans GAMS"],[1598,"Simuler : trois exercices"],[1802,"Application : le programme d’irrigation"],[2017,"Erreurs fréquentes"],[2058,"Cinq idées à retenir"]];

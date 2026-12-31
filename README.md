@@ -2,6 +2,8 @@
 
 Didacticiel pas à pas pour construire un modèle d’équilibre général calculable (MEGC) à partir d’une matrice de comptabilité sociale (MCS), sur un cas réel : la matrice du Togo pour 2022 (35 comptes) et le modèle MEGC-PROMAT (317 équations), écrit dans GAMS.
 
+**Auteur : Kossi Nevame AGBENU**
+
 **Page du didacticiel, avec la vidéo lisible dans le navigateur : https://ricard228.github.io/megc-togo/**
 
 ## Contenu
